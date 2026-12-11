@@ -1,0 +1,77 @@
+# Treasury alerts.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: treasury
+    folder: funding-arb-alerts
+    interval: 1m
+    rules:
+      - uid: tr-in-flight-backstop
+        title: "treasury: transfer in_flight >4h (backstop)"
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: max by (source_venue, dest_venue) (treasury_transfer_in_flight_age_seconds)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [14400]
+        labels:
+          severity: critical
+          domain: treasury
+        annotations:
+          summary: "in_flight >4h: {{ $labels.source_venue }}->{{ $labels.dest_venue }}"
+      - uid: tr-intent-failed
+        title: "treasury: funding intent released/failed"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: sum(treasury_intents_1h{status=~"released|failed"})
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        labels:
+          severity: critical
+          domain: treasury
+        annotations:
+          summary: "intents released or failed in the last hour: {{ $values.B.Value }}"

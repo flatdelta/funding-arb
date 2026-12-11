@@ -1,0 +1,127 @@
+# json_exporter - bot/daemon liveness off the API's SERVER-COMPUTED health DTOs
+# (BotHealthResponse / HeartbeatResponse). One contract surface: the same DTO
+# dashboard reads; JSONPaths here are guarded by
+# tests/test_observability_json_contract.py against the pydantic model_fields,
+# in the same commit.
+modules:
+  bot_health:
+    http_client_config:
+      authorization:
+        type: Bearer
+        credentials_file: /etc/obs/api_token
+    metrics:
+      - name: bot_heartbeat_age_seconds
+        help: "now - heartbeat ts, computed by the API server."
+        path: '{ .age_seconds }'
+      - name: bot_heartbeat_stale
+        help: "Server verdict: heartbeat older than the threshold."
+        path: '{ .stale }'
+      - name: bot_phase_timeouts_total
+        help: "Tick phases that hit their watchdog budget since process start."
+        path: '{ .phase_timeouts }'
+      - name: bot_loop_tick
+        help: "Monotonic tick counter; a wedged loop stops increasing it."
+        path: '{ .loop_tick }'
+      - name: bot_uptime_seconds
+        path: '{ .uptime_seconds }'
+      - name: bot_info
+        help: >-
+          Build info: version label carries GIT_REVISION.
+          A version mismatch across bots is the dead-flag alert.
+        path: "{ .available }"
+        labels:
+          version: '{ .version }'
+          state: '{ .state }'
+
+  daemon_health:
+    http_client_config:
+      authorization:
+        type: Bearer
+        credentials_file: /etc/obs/api_token
+    metrics:
+      - name: daemon_tick
+        help: >-
+          Daemon COMPLETED-tick counter. Progress, not liveness: it
+          stands still for as long as a phase runs, so the once-hourly
+          price+liquidity phase froze it for 17 minutes and read as a
+          wedge every hour for two days. Liveness is
+          daemon_heartbeat_age_seconds; a stuck phase is
+          daemon_phase_elapsed_seconds.
+        path: '{ .tick }'
+      - name: daemon_heartbeat_age_seconds
+        help: "now - heartbeat ts, computed by the API server."
+        path: '{ .age_seconds }'
+      - name: daemon_heartbeat_stale
+        help: "Server verdict: daemon heartbeat older than the threshold."
+        path: '{ .stale }'
+      - name: daemon_phase_elapsed_seconds
+        help: >-
+          How long the collection phase now running has been running.
+          Absent while idle. A phase that outruns its budget is real
+          trouble; a phase that is merely slow is not, which is the
+          distinction daemon_tick could not make.
+        path: '{ .phase_elapsed_seconds }'
+        labels:
+          phase: '{ .phase }'
+      - name: daemon_phase_overruns
+        help: >-
+          Phases that outran their budget since daemon start. Counted, never cancelled -
+          aborting an hourly collection to sharpen a metric would lose the cycle's data.
+        path: '{ .phase_overruns }'
+      # `type: object` iterates a LIST - which is exactly why the API presents
+      # rate_budget as a list of records rather than the daemon's {venue:
+      # {...}} map. Pointed at a map the exporter reads the whole map as one
+      # item and every inner path fails ("pct is not found"); enumerating
+      # venues instead PANICKED it, because one metric name cannot carry four
+      # help strings.
+      - name: daemon_rate_budget
+        help: >-
+          Each metered venue's own request counter, off the response
+          headers the daemon already receives. binance and
+          aster meter market data and ORDER PLACEMENT in ONE per-IP
+          bucket, so `_pct` is how close collection is to starving the
+          bot. PERCENT, 0-100. A venue that reports nothing (bybit, okx,
+          every native DEX) is absent, not zero.
+        type: object
+        path: '{ .rate_budget[*] }'
+        labels:
+          venue: '{ .venue }'
+        values:
+          pct: '{ .pct }'
+          used: '{ .used }'
+          limit: '{ .limit }'
+
+  bot_gates:
+    http_client_config:
+      authorization:
+        type: Bearer
+        credentials_file: /etc/obs/api_token
+    metrics:
+      - name: bot_kill_switch_active
+        help: "Entries blocked by the kill switch."
+        path: "{ .kill_switch.active }"
+      - name: bot_halt_switch_halted
+        help: "Trading halted entirely (operator or guard)."
+        path: "{ .halt_switch.halted }"
+      - name: bot_gate_state_stale
+        help: "The gate-state file itself went stale - the switches above are then unknowable."
+        path: "{ .stale }"
+      - name: bot_max_margin_ratio
+        help: "Worst per-venue margin ratio; pre_liq exits arm above its threshold."
+        path: "{ .pre_liq.current_max_margin_ratio }"
+
+  daemon_freshness:
+    http_client_config:
+      authorization:
+        type: Bearer
+        credentials_file: /etc/obs/api_token
+    metrics:
+      - name: daemon_data
+        type: object
+        help: "Per-source dataset age against the server-computed threshold."
+        path: "{ .items[*] }"
+        labels:
+          source: "{ .source }"
+        values:
+          age_seconds: "{ .age_seconds }"
+          threshold_seconds: "{ .threshold_seconds }"

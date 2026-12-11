@@ -1,0 +1,103 @@
+{
+  "uid": "obs-treasury",
+  "title": "Treasury - the money in motion",
+  "tags": ["treasury", "funding-arb"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Oldest in-flight transfer",
+      "description": "Age of the oldest transfer still in flight. The watcher alerts at 2h; the alert rule backstops at 4h.",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "nothing in flight",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 7200 },
+              { "color": "red", "value": 14400 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(treasury_transfer_in_flight_age_seconds)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Transfers by ledger state",
+      "description": "settled = money arrived and the saga folded it; released = the reservation was returned; in_flight = still moving.",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "expr": "treasury_transfers_by_state",
+          "legendFormat": "{{state}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Funding intents (1h)",
+      "description": "released/failed here is the -4026 shape: the sweep raced the venue's credit and the saga let go.",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": { "defaults": { "noValue": "none this hour" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "expr": "treasury_intents_1h",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "In-flight age per lane",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "treasury_transfer_in_flight_age_seconds",
+          "legendFormat": "{{source_venue}} -> {{dest_venue}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Ledger states over time",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "treasury_transfers_by_state",
+          "legendFormat": "{{state}}"
+        }
+      ]
+    }
+  ]
+}

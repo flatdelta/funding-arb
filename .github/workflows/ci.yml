@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # uv resolves the interpreter from requires-python and the exact
+      # dependency set from uv.lock.
+      - name: Sync environment
+        run: uv sync --frozen
+
+      # The hadolint hook is a system-language hook: pre-commit expects the
+      # binary on PATH. Version pinned to the hook rev in .pre-commit-config.yaml.
+      - name: Install hadolint
+        run: |
+          sudo wget -qO /usr/local/bin/hadolint \
+            https://github.com/hadolint/hadolint/releases/download/v2.14.0/hadolint-Linux-x86_64
+          sudo chmod +x /usr/local/bin/hadolint
+          hadolint --version
+
+      - name: Run the gate
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: >-
+          docker build -f deployment/Dockerfile
+          --build-arg GIT_REVISION="${GITHUB_SHA::12}"
+          -t funding-arb:ci .
+
+      - name: Import every process from the image
+        run: >-
+          docker run --rm funding-arb:ci
+          python -c "import api, backtester, bot, data_daemon, guardian, shared, treasury"

@@ -1,0 +1,223 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: infra
+    folder: funding-arb-alerts
+    interval: 1m
+    rules:
+      - uid: in-container-mem
+        title: "container: memory above 85% of its limit"
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (compose_project, compose_service)
+                (container_memory_working_set_bytes
+                 / (container_spec_memory_limit_bytes > 0))
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.85]
+        labels:
+          severity: warning
+          domain: infra
+        annotations:
+          summary: "{{ $labels.compose_project }}/{{ $labels.compose_service }} is near its memory limit"
+      - uid: in-container-restarts
+        title: "container: more than 2 restarts in 15m"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 1800
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (compose_project, compose_service)
+                (changes(container_start_time_seconds[15m]))
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [2]
+        labels:
+          severity: critical
+          domain: infra
+        annotations:
+          summary: "crash loop: {{ $labels.compose_project }}/{{ $labels.compose_service }}"
+      - uid: in-oom
+        title: "container: OOM kill"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 1200
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: sum(increase(container_oom_events_total[10m]))
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        labels:
+          severity: critical
+          domain: infra
+        annotations:
+          summary: "OOM kill on the host in the last 10m"
+      - uid: in-host-disk
+        title: "host: root disk below 10% free"
+        condition: B
+        for: 15m
+        noDataState: Alerting
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                node_filesystem_avail_bytes{mountpoint="/", fstype!~"tmpfs|overlay"}
+                / node_filesystem_size_bytes{mountpoint="/", fstype!~"tmpfs|overlay"}
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [0.10]
+        labels:
+          severity: critical
+          domain: infra
+        annotations:
+          summary: "less than 10% free on the root filesystem"
+      - uid: in-host-mem
+        title: "host: available RAM <4G"
+        condition: B
+        for: 10m
+        noDataState: Alerting
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: node_memory_MemAvailable_bytes
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [4294967296]
+        labels:
+          severity: critical
+          domain: infra
+        annotations:
+          summary: "the host has less than 4G of available memory"
+      - uid: in-rate-budget
+        title: "venue: more than 70% of the request budget used"
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: max by (venue) (daemon_rate_budget_pct)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    # PERCENT, 0-100 - RateBudgetBoard.snapshot() publishes
+                    # round(pct * 100, 1). Writing 0.70 here would have left
+                    # the rule permanently silent, which is the exact failure
+                    # this alert exists to end.
+                    params: [70]
+        labels:
+          severity: warning
+          domain: infra
+        annotations:
+          summary: "{{ $labels.venue }} has used more than 70% of its request budget"

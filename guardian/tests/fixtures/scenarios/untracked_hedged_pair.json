@@ -1,0 +1,58 @@
+{
+  "name": "A hedged pair with no row in the book",
+  "now": "2026-06-28T19:30:00+00:00",
+  "reads": [
+    {
+      "venue": "aster",
+      "ok": true,
+      "legs": [
+        {
+          "symbol": "RIFUSDT",
+          "qty": "7373",
+          "entry_price": "0.0674",
+          "mark_price": "0.0672"
+        }
+      ]
+    },
+    {
+      "venue": "binance",
+      "ok": true,
+      "legs": [
+        {
+          "symbol": "RIFUSDT",
+          "qty": "-7373",
+          "entry_price": "0.0668",
+          "mark_price": "0.0672"
+        }
+      ]
+    }
+  ],
+  "book": {
+    "ok": true,
+    "legs": []
+  },
+  "fills": [
+    {
+      "symbol": "RIFUSDT",
+      "position_id": "36520fea",
+      "created_at": "2026-06-28T19:06:36+00:00",
+      "position_state": "pending"
+    },
+    {
+      "symbol": "RIFUSDT",
+      "position_id": "a9c62664",
+      "created_at": "2026-06-28T19:12:05+00:00",
+      "position_state": "pending"
+    },
+    {
+      "symbol": "RIFUSDT",
+      "position_id": "f1bd4139",
+      "created_at": "2026-06-28T19:17:45+00:00",
+      "position_state": "pending"
+    }
+  ],
+  "expect": [
+    "untracked:aster:RIFUSDT",
+    "untracked:binance:RIFUSDT"
+  ]
+}

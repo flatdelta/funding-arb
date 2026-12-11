@@ -1,0 +1,74 @@
+# Reads only v_api_positions / v_api_trades (bot migration 0012).
+collector_name: bot_trading
+metrics:
+  - metric_name: bot_open_positions
+    type: gauge
+    help: "Open positions right now (v_api_positions)."
+    values: [cnt]
+    query: |
+      SELECT count(*) AS cnt FROM v_api_positions WHERE state = 'open'
+
+  - metric_name: bot_oldest_open_position_age_seconds
+    type: gauge
+    help: "Age of the oldest open position; 0 when flat."
+    values: [age]
+    query: |
+      SELECT coalesce(extract(epoch FROM (now() - min(opened_at))), 0) AS age
+      FROM v_api_positions WHERE state = 'open'
+
+  - metric_name: bot_trades_closed_24h
+    type: gauge
+    help: "Trades closed in the last 24h (v_api_trades)."
+    values: [cnt]
+    query: |
+      SELECT count(*) AS cnt FROM v_api_trades
+      WHERE closed_at >= now() - interval '24 hours'
+
+  - metric_name: bot_realized_pnl_24h_usd
+    type: gauge
+    help: "Sum of realized_pnl_usd over trades closed in the last 24h."
+    values: [pnl]
+    query: |
+      SELECT coalesce(sum(realized_pnl_usd), 0) AS pnl FROM v_api_trades
+      WHERE closed_at >= now() - interval '24 hours'
+
+  - metric_name: bot_positions_by_state
+    type: gauge
+    help: >-
+      Positions per lifecycle state. NOTE `failed` is not a naked leg - it is the terminal state
+      for any open that did not happen, and the common case is a leg that filled and was cleanly
+      unwound. Use bot_naked_legs for the alert; this series is for the state mix.
+    key_labels: [state]
+    values: [cnt]
+    query: |
+      SELECT state, count(*) AS cnt FROM v_api_positions GROUP BY state
+
+  - metric_name: bot_naked_legs
+    type: gauge
+    help: >-
+      Positions carrying UNHEDGED directional risk: an open leg filled and nothing unwound it. A
+      filled rollback leg is the proof the exposure is gone; order_fills is deliberately not
+      used as the filled-test (397 of 400 filled orders have no fill row).
+    values: [cnt]
+    query: |
+      SELECT count(*) AS cnt
+      FROM v_api_positions p
+      WHERE p.state = 'failed'
+        AND EXISTS (
+          SELECT 1 FROM v_api_orders o
+          WHERE o.position_id = p.id AND o.leg_role LIKE 'open\_%' AND o.state = 'filled'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM v_api_orders r
+          WHERE r.position_id = p.id AND r.leg_role LIKE 'rollback\_%' AND r.state = 'filled'
+        )
+
+  - metric_name: bot_position_over_max_hold
+    type: gauge
+    help: >-
+      Open positions older than the 14-day max_hold. A position past its own ceiling means the
+      exit path is not firing - the position is not being managed, it is being forgotten.
+    values: [cnt]
+    query: |
+      SELECT count(*) AS cnt FROM v_api_positions
+      WHERE state = 'open' AND opened_at < now() - interval '14 days'

@@ -1,0 +1,33 @@
+{
+  "mode": "live",
+  "venues": [
+    "binance",
+    "okx",
+    "bybit",
+    "bitget",
+    "mexc",
+    "gate",
+    "kucoin",
+    "bingx",
+    "aster",
+    "lighter",
+    "hyperliquid"
+  ],
+  "bot_config_path": "config.json",
+  "poll_interval_sec": 60,
+  "venue_timeout_sec": 20,
+  "qty_rel_tolerance": "0.02",
+  "abs_usd_tolerance": "5",
+  "escalate_after_polls": 3,
+  "halt_after_polls": 1,
+  "blind_halt_after_polls": 5,
+  "remind_every_polls": 30,
+  "churn_window_min": 60,
+  "churn_threshold": 3,
+  "halt_file_path": "data_ccxt/halt_live",
+  "flatten_enabled": false,
+  "flatten_after_polls": 3,
+  "flatten_max_notional_usd": "1500",
+  "flatten_cooldown_sec": 300,
+  "flatten_max_actions_per_symbol_per_hour": 2
+}

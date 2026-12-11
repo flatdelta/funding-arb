@@ -1,0 +1,680 @@
+{
+  "routes": [
+    {
+      "source": "binance",
+      "dest": "okx",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "min_amount": "5.0"
+    },
+    {
+      "source": "okx",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "params": {
+        "chain": "USDT-TRC20"
+      },
+      "min_amount": "2.0"
+    },
+    {
+      "source": "bybit",
+      "dest": "bitget",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.0",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "params": {
+        "chain": "TRX",
+        "accountType": "FUND"
+      },
+      "min_amount": "2.6"
+    },
+    {
+      "source": "bitget",
+      "dest": "bybit",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "params": {
+        "network": "TRC20"
+      },
+      "min_amount": "10.0"
+    },
+    {
+      "source": "bybit",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "params": {
+        "chain": "TRX",
+        "accountType": "FUND"
+      },
+      "min_amount": "2.6"
+    },
+    {
+      "source": "binance",
+      "dest": "bybit",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "min_amount": "5.0"
+    },
+    {
+      "source": "bybit",
+      "dest": "okx",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "params": {
+        "chain": "TRX",
+        "accountType": "FUND"
+      },
+      "min_amount": "2.6"
+    },
+    {
+      "source": "okx",
+      "dest": "bybit",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "params": {
+        "chain": "USDT-TRC20"
+      },
+      "min_amount": "2.0"
+    },
+    {
+      "source": "bitget",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "params": {
+        "network": "TRC20"
+      },
+      "min_amount": "10.0"
+    },
+    {
+      "source": "binance",
+      "dest": "bitget",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "min_amount": "5.0"
+    },
+    {
+      "source": "bitget",
+      "dest": "okx",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "params": {
+        "network": "TRC20"
+      },
+      "min_amount": "10.0"
+    },
+    {
+      "source": "okx",
+      "dest": "bitget",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 180,
+      "params": {
+        "chain": "USDT-TRC20"
+      },
+      "min_amount": "2.0"
+    },
+    {
+      "source": "aster",
+      "dest": "self",
+      "currency": "USDT",
+      "network": "Arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.51",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "params": {
+        "chainId": 42161
+      }
+    },
+    {
+      "source": "self",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120
+    },
+    {
+      "source": "binance",
+      "dest": "self",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.1",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "min_amount": "3.0"
+    },
+    {
+      "source": "self",
+      "dest": "aster",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120,
+      "params": {
+        "vault": "astherus"
+      }
+    },
+    {
+      "source": "self",
+      "dest": "okx",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120
+    },
+    {
+      "source": "okx",
+      "dest": "self",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.0025",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "params": {
+        "chain": "USDT-Arbitrum One"
+      },
+      "min_amount": "0.1"
+    },
+    {
+      "source": "self",
+      "dest": "bybit",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120
+    },
+    {
+      "source": "bybit",
+      "dest": "self",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.1",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "params": {
+        "chain": "ARBI",
+        "accountType": "FUND"
+      },
+      "min_amount": "1.0"
+    },
+    {
+      "source": "self",
+      "dest": "bitget",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120
+    },
+    {
+      "source": "bitget",
+      "dest": "self",
+      "currency": "USDT",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.15",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "params": {
+        "network": "ARBONE"
+      },
+      "min_amount": "10.0"
+    },
+    {
+      "source": "self",
+      "dest": "hyperliquid",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120,
+      "min_amount": "6.2"
+    },
+    {
+      "source": "hyperliquid",
+      "dest": "self",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 300
+    },
+    {
+      "source": "self",
+      "dest": "binance",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120
+    },
+    {
+      "source": "binance",
+      "dest": "self",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.2",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "min_amount": "3.0"
+    },
+    {
+      "source": "self",
+      "dest": "okx",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120
+    },
+    {
+      "source": "okx",
+      "dest": "self",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.1",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "params": {
+        "chain": "USDC-Arbitrum One"
+      }
+    },
+    {
+      "source": "self",
+      "dest": "bybit",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120
+    },
+    {
+      "source": "bybit",
+      "dest": "self",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.2",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "params": {
+        "chain": "ARBI",
+        "accountType": "FUND"
+      },
+      "min_amount": "1.0"
+    },
+    {
+      "source": "self",
+      "dest": "bitget",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 120
+    },
+    {
+      "source": "bitget",
+      "dest": "self",
+      "currency": "USDC",
+      "network": "arbitrum",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.149836",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 900,
+      "params": {
+        "network": "ARBONE"
+      },
+      "min_amount": "9.989012"
+    },
+    {
+      "source": "binance",
+      "dest": "binance",
+      "src_currency": "USDT",
+      "dst_currency": "USDC",
+      "rail_kind": "swap",
+      "network": "internal",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0005",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 5
+    },
+    {
+      "source": "binance",
+      "dest": "binance",
+      "src_currency": "USDC",
+      "dst_currency": "USDT",
+      "rail_kind": "swap",
+      "network": "internal",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0005",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 5
+    },
+    {
+      "source": "bybit",
+      "dest": "bybit",
+      "src_currency": "USDT",
+      "dst_currency": "USDC",
+      "rail_kind": "swap",
+      "network": "internal",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0005",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 5
+    },
+    {
+      "source": "bybit",
+      "dest": "bybit",
+      "src_currency": "USDC",
+      "dst_currency": "USDT",
+      "rail_kind": "swap",
+      "network": "internal",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0005",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 5
+    },
+    {
+      "source": "bitget",
+      "dest": "bitget",
+      "src_currency": "USDT",
+      "dst_currency": "USDC",
+      "rail_kind": "swap",
+      "network": "internal",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0005",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 5
+    },
+    {
+      "source": "bitget",
+      "dest": "bitget",
+      "src_currency": "USDC",
+      "dst_currency": "USDT",
+      "rail_kind": "swap",
+      "network": "internal",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0005",
+      "fee_flat": "0",
+      "withdrawal_limit": "2000",
+      "latency_p95_s": 5
+    },
+    {
+      "source": "binance",
+      "dest": "mexc",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "min_amount": "5.0"
+    },
+    {
+      "source": "mexc",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.0",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "params": {
+        "network": "TRC20"
+      },
+      "min_amount": "2"
+    },
+    {
+      "source": "binance",
+      "dest": "phemex",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "min_amount": "5.0"
+    },
+    {
+      "source": "phemex",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.0",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "params": {
+        "network": "TRC20"
+      },
+      "min_amount": "11.0"
+    },
+    {
+      "source": "binance",
+      "dest": "kucoin",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "min_amount": "5.0"
+    },
+    {
+      "source": "kucoin",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "params": {
+        "network": "TRC20"
+      },
+      "min_amount": "3.0"
+    },
+    {
+      "source": "binance",
+      "dest": "gate",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "min_amount": "5.0"
+    },
+    {
+      "source": "gate",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "params": {
+        "network": "TRC20"
+      }
+    },
+    {
+      "source": "binance",
+      "dest": "bingx",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "min_amount": "5.0"
+    },
+    {
+      "source": "bingx",
+      "dest": "binance",
+      "currency": "USDT",
+      "network": "TRC20",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "1.5",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 180,
+      "params": {
+        "network": "TRC20"
+      },
+      "min_amount": "1.5"
+    },
+    {
+      "source": "lighter",
+      "dest": "self_l1",
+      "currency": "USDC",
+      "network": "ETH",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.0",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 3600,
+      "available": true
+    },
+    {
+      "source": "self",
+      "dest": "lighter",
+      "currency": "USDC",
+      "network": "ARBITRUM",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.0",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 600,
+      "amount_step": "1",
+      "min_amount": "5"
+    },
+    {
+      "source": "self_l1",
+      "dest": "binance",
+      "currency": "USDC",
+      "network": "ETH",
+      "deposit_address": "REPLACE_WITH_YOUR_DEPOSIT_ADDRESS",
+      "fee_pct": "0.0",
+      "fee_flat": "0.0",
+      "withdrawal_limit": "500",
+      "latency_p95_s": 900
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "trading_mode": "dry_run",
+  "dry_run": true,
+  "mirror_live_dsn": "postgresql+psycopg://funding_bot:funding_bot@postgres:5432/funding_bot_live",
+  "state_db_url": "postgresql+psycopg://funding_bot:funding_bot@postgres:5432/funding_bot_shadow",
+  "log_file": "logs/bot.log",
+  "trading_dex": [
+    "aster",
+    "lighter"
+  ],
+  "trading_cex": [
+    "okx",
+    "binance"
+  ],
+  "data": {
+    "prices_csv": "data_ccxt/market/prices_hourly.csv",
+    "funding_csv": "data_ccxt/market/funding_rates.csv",
+    "liquidity_csv": "data_ccxt/market/liquidity.csv"
+  },
+  "telegram": {
+    "bot_token": "",
+    "chat_id": ""
+  }
+}

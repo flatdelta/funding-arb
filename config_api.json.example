@@ -1,0 +1,25 @@
+{
+  "bots": {
+    "live": {
+      "state_db_url": "postgresql+psycopg://funding_bot:CHANGE_ME@postgres:5432/funding_bot_live",
+      "config_path": "/app/config.live.json",
+      "gate_state_path": "/app/data_ccxt/bot_gate_state_live.json"
+    },
+    "dry_run": {
+      "state_db_url": "postgresql+psycopg://funding_bot:CHANGE_ME@postgres:5432/funding_bot_dry_run",
+      "config_path": "/app/config.dry_run.json",
+      "gate_state_path": "/app/data_ccxt/bot_gate_state_dry_run.json"
+    },
+    "testnet": {
+      "state_db_url": "postgresql+psycopg://funding_bot:CHANGE_ME@postgres:5432/funding_bot_testnet",
+      "config_path": "/app/config.testnet.json",
+      "gate_state_path": "/app/data_ccxt/bot_gate_state_testnet.json"
+    },
+    "shadow": {
+      "state_db_url": "postgresql+psycopg://funding_bot:CHANGE_ME@postgres:5432/funding_bot_shadow",
+      "config_path": "/app/config.shadow.json",
+      "gate_state_path": "/app/data_ccxt/bot_gate_state_shadow.json",
+      "bot_heartbeat_path": "/app/data_ccxt/bot_heartbeat_shadow.json"
+    }
+  }
+}

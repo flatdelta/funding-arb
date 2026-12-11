@@ -1,0 +1,17 @@
+# sql_exporter (burningalchemist) - business metrics from Postgres, STRICTLY
+# through the v_api_* / v_obs_* contract views (guarded by
+# tests/test_observability_db_contract.py). The DSN arrives via the
+# --config.data-source-name flag from observability/.env - never in this file,
+# never in git.
+global:
+  scrape_timeout: 9s
+  min_interval: 30s
+  max_connections: 2
+  max_idle_connections: 2
+
+target:
+  data_source_name: "overridden-by-flag"
+  collectors: [bot_trading, treasury, trading_quality]
+
+collector_files:
+  - /etc/sql_exporter/collectors/*.collector.yml

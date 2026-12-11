@@ -1,0 +1,31 @@
+{
+  "cex_exchanges": [
+    "binance",
+    "okx",
+    "bybit",
+    "bitget",
+    "kucoin",
+    "gate",
+    "bingx",
+    "htx",
+    "phemex",
+    "backpack",
+    "mexc",
+    "coinw"
+  ],
+  "ccxt_dex_names": [
+    "aster",
+    "lighter",
+    "hyperliquid",
+    "pacifica",
+    "dydx",
+    "extended",
+    "apex",
+    "edgex"
+  ],
+  "data_dir": "data_ccxt/market",
+  "heartbeat_file": "data_ccxt/daemon_heartbeat.json",
+  "check_interval_sec": 60,
+  "refresh_intervals_on_startup": false,
+  "watchlist_max_pairs": 150
+}

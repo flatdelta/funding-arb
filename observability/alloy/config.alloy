@@ -1,0 +1,43 @@
+// Docker container logs -> VictoriaLogs (Loki push protocol).
+//
+// The label dictionary (compose_project / compose_service / container) is a
+// contract shared with the cAdvisor relabel in ../victoria-metrics/scrape.yml:
+// dashboards join logs with metrics on these names.
+
+discovery.docker "host" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.host.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "logs" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.host.targets
+  forward_to    = [loki.write.vl.receiver]
+  relabel_rules = discovery.relabel.containers.rules
+}
+
+loki.write "vl" {
+  endpoint {
+    // _msg_field: where the human-readable message lives, first non-empty wins.
+    url = "http://victoria-logs:9428/insert/loki/api/v1/push?_msg_field=event,message,msg"
+  }
+}

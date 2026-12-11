@@ -1,0 +1,115 @@
+# funding-arb pre-commit configuration
+minimum_pre_commit_version: '4.0.0'
+fail_fast: true
+default_language_version:
+  python: python3.14
+default_stages: [pre-commit]
+
+repos:
+  # 1. File hygiene (fastest)
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+        exclude: \.json$
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-ast
+      - id: check-case-conflict
+      - id: check-docstring-first
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb, '500']
+      - id: detect-private-key
+      - id: debug-statements
+
+  # 2. Python format then lint
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.10
+    hooks:
+      - id: ruff-format
+      - id: ruff
+        args: [--fix]
+
+  # 3. Config validation
+  - repo: https://github.com/abravalheri/validate-pyproject
+    rev: v0.25
+    hooks:
+      - id: validate-pyproject
+        additional_dependencies: ["validate-pyproject-schema-store[all]"]
+
+  - repo: https://github.com/adrienverge/yamllint.git
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+        args: [-c, ./.styleconfigs/.yamllint.yml]
+        files: \.(yaml|yml)$
+
+  # 4. Docker linting
+  - repo: https://github.com/hadolint/hadolint
+    rev: v2.14.0
+    hooks:
+      - id: hadolint
+        files: ^deployment/
+
+  - repo: https://github.com/docker-compose-linter/pre-commit-dclint
+    rev: v3.1.0
+    hooks:
+      - id: dclint
+
+  # 5. Typo detection
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.4.2
+    hooks:
+      - id: codespell
+        additional_dependencies: [tomli]
+        args:
+          - --skip=*.json,*.csv,.secrets.baseline,uv.lock
+          - --ignore-words-list=ois,ser,nd,ist,tge,opps,re-using,alo,accreting,re-declaring
+
+  # 6. Secrets
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        exclude: \.example$
+        args: [--baseline, .secrets.baseline]
+
+  # 7. Type checking (consider moving to CI for speed)
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        args: [--config-file, ./.styleconfigs/mypy.ini]
+        language: system
+        types: [python]
+        pass_filenames: false
+        require_serial: true
+
+  # 8. Tests + coverage gate
+  # `--cov-fail-under=100` blocks the commit if coverage drops below 100%.
+  # Modules legitimately outside of unit-test scope are listed under
+  # `[tool.coverage.run].omit` in pyproject.toml; defensive branches that can't
+  # be reached without integration setup carry `# pragma: no cover` at the call
+  # site.
+  - repo: local
+    hooks:
+      - id: pytest
+        name: pytest
+        entry: uv run pytest
+        args: [-x, --tb=short, -q, --cov, --cov-report=term-missing, --cov-fail-under=100]
+        language: system
+        types: [python]
+        pass_filenames: false
+        require_serial: true
+
+  # 9. Commit message
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.4.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args: [--strict, feat, fix, chore, ci, docs, test, refactor, perf, revert, style, build]

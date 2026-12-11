@@ -1,0 +1,154 @@
+"""Build the dry_run bot's SIMULATED rail table."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+
+# The checkout this file lives in, not a fixed path: a run from a git worktree
+# must not overwrite the table the deployed dry_run bot is reading.
+REPO = Path(__file__).resolve().parents[1]
+LIVE_ROUTES = REPO / "config_treasury_routes.json"
+# Written into data_ccxt/ because that directory is already bind-mounted into
+# every bot container. A new top-level file would need a compose mount, and a
+# mount of a GENERATED file breaks a fresh clone that has not built it yet.
+OUT = REPO / "data_ccxt/config_treasury_routes.dry_run.json"
+DRY_CONFIG = REPO / "config.dry_run.json"
+
+# Shaped on the proven self->lighter bridge: our own arbitrum wallet pays gas
+# in ETH, so nothing is deducted from the amount.
+DEX_USDC = ("apex", "backpack", "dydx", "edgex", "extended", "pacifica")
+CEX_USDT = ("coinw", "htx")
+
+
+def sinks(routes: list[dict]) -> list[str]:
+    """Venues some lane delivers to and no lane leaves."""
+    lanes = [r for r in routes if "source" in r]
+    return sorted({str(r["dest"]) for r in lanes} - {str(r["source"]) for r in lanes})
+
+
+def build(live: dict | None = None) -> dict:
+    if live is None:
+        live = json.loads(LIVE_ROUTES.read_text())
+    routes = list(live["routes"])
+    reachable = {str(r.get("dest")) for r in routes}
+    # Read before the lanes in are added, like `reachable`: a venue with a real
+    # exit keeps it, and only that.
+    can_send = {str(r.get("source")) for r in routes}
+
+    for venue in DEX_USDC:
+        if venue in reachable:
+            continue
+        routes.append(
+            {
+                "_comment_lane": f"SIMULATED self->{venue}: no live lane exists (we have never funded "
+                f"{venue}). Shaped on the proven self->lighter bridge. dry_run only.",
+                "source": "self",
+                "dest": venue,
+                "currency": "USDC",
+                "network": "ARBITRUM",
+                "deposit_address": "SIMULATED_NO_ADDRESS",
+                "fee_pct": "0.0",
+                "fee_flat": "0.0",
+                "withdrawal_limit": "500",
+                "latency_p95_s": 600,
+                "min_amount": "5.0",
+            }
+        )
+
+    for venue in CEX_USDT:
+        if venue in reachable:
+            continue
+        routes.append(
+            {
+                "_comment_lane": f"SIMULATED binance->{venue}: no live lane exists. Shaped on the "
+                "validated binance->kucoin TRC20 lane ($1.50 flat, 180s p95). dry_run only.",
+                "source": "binance",
+                "dest": venue,
+                "currency": "USDT",
+                "network": "TRC20",
+                "deposit_address": "SIMULATED_NO_ADDRESS",
+                "fee_pct": "0.0",
+                "fee_flat": "1.5",
+                "withdrawal_limit": "500",
+                "latency_p95_s": 180,
+                "min_amount": "5.0",
+            }
+        )
+
+    # The way back. DEX: the proven hyperliquid->self withdrawal, the one USDC
+    # exit to our arbitrum wallet we have actually run.
+    for venue in DEX_USDC:
+        if venue in can_send:
+            continue
+        routes.append(
+            {
+                "_comment_lane": f"SIMULATED {venue}->self: no live lane exists (we have never withdrawn "
+                f"from {venue}). Shaped on the proven hyperliquid->self withdrawal ($1.00 flat, 300s "
+                "p95). dry_run only.",
+                "source": venue,
+                "dest": "self",
+                "currency": "USDC",
+                "network": "ARBITRUM",
+                "deposit_address": "SIMULATED_NO_ADDRESS",
+                "fee_pct": "0.0",
+                "fee_flat": "1.0",
+                "withdrawal_limit": "500",
+                "latency_p95_s": 300,
+                "min_amount": "5.0",
+            }
+        )
+
+    for venue in CEX_USDT:
+        if venue in can_send:
+            continue
+        routes.append(
+            {
+                "_comment_lane": f"SIMULATED {venue}->binance: no live lane exists. Shaped on the "
+                "validated kucoin->binance TRC20 lane ($1.50 flat, 180s p95). dry_run only.",
+                "source": venue,
+                "dest": "binance",
+                "currency": "USDT",
+                "network": "TRC20",
+                "deposit_address": "SIMULATED_NO_ADDRESS",
+                "fee_pct": "0.0",
+                "fee_flat": "1.5",
+                "withdrawal_limit": "500",
+                "latency_p95_s": 180,
+                "min_amount": "3.0",
+            }
+        )
+
+    stranded = sinks(routes)
+    if stranded:
+        raise ValueError(
+            f"venues with a lane in and no lane out: {stranded} -- capital sent there never comes back"
+        )
+
+    return {
+        "_comment": (
+            "GENERATED by scripts/build_dry_run_routes.py - do not edit by hand. The live "
+            "config_treasury_routes.json verbatim, plus SIMULATED lanes to and from the venues live has "
+            "never funded. Every added lane carries deposit_address=SIMULATED_NO_ADDRESS and is readable "
+            "only by the dry_run bot (config.dry_run.json -> treasury_routes_path). Added fees and "
+            "latencies are copies of proven lanes of the same shape, not measurements."
+        ),
+        "routes": routes,
+    }
+
+
+def main() -> None:
+    table = build()
+    OUT.write_text(json.dumps(table, indent=2) + "\n")
+    simulated = [r for r in table["routes"] if r.get("deposit_address") == "SIMULATED_NO_ADDRESS"]
+    print(f"{OUT.name}: {len(table['routes'])} lanes, {len(simulated)} simulated")
+    for r in simulated:
+        print(f"  {r['source']:9} -> {r['dest']:10} {r['currency']:5} flat={r['fee_flat']:>4} p95={r['latency_p95_s']}s")
+    relative = f"data_ccxt/{OUT.name}"
+    if json.loads(DRY_CONFIG.read_text()).get("treasury_routes_path") != relative:
+        print(f"\nNOTE: set \"treasury_routes_path\": \"{relative}\" in {DRY_CONFIG.name}")
+
+
+if __name__ == "__main__":
+    main()

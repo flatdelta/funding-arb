@@ -1,0 +1,29 @@
+{
+  "mode": "live",
+  "cex_venues": [
+    "binance",
+    "okx",
+    "bybit",
+    "bitget",
+    "mexc",
+    "phemex",
+    "kucoin",
+    "gate",
+    "bingx"
+  ],
+  "dex_venues": [
+    "aster",
+    "lighter",
+    "hyperliquid"
+  ],
+  "currencies": [
+    "USDT",
+    "USDC"
+  ],
+  "staleness_sec": 300,
+  "poll_interval_sec": 60,
+  "treasury_db_url": null,
+  "protected_buffers": {},
+  "max_managed_capital_usd": 10000,
+  "external_payer_venues": []
+}

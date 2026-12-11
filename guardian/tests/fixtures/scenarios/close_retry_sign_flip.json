@@ -1,0 +1,51 @@
+{
+  "name": "Naked short left by a close-retry loop",
+  "now": "2026-06-28T23:00:00+00:00",
+  "reads": [
+    {
+      "venue": "aster",
+      "ok": true,
+      "legs": [
+        {
+          "symbol": "ESPORTSUSDT",
+          "qty": "-27065",
+          "entry_price": "0.0285",
+          "mark_price": "0.0295"
+        }
+      ]
+    },
+    {
+      "venue": "binance",
+      "ok": true,
+      "legs": []
+    },
+    {
+      "venue": "bybit",
+      "ok": true,
+      "legs": []
+    }
+  ],
+  "book": {
+    "ok": true,
+    "legs": [
+      {
+        "position_id": "5358c22c",
+        "venue": "aster",
+        "symbol": "ESPORTSUSDT",
+        "qty": "5413"
+      },
+      {
+        "position_id": "5358c22c",
+        "venue": "binance",
+        "symbol": "ESPORTSUSDT",
+        "qty": "-5413"
+      }
+    ]
+  },
+  "fills": [],
+  "expect": [
+    "naked:*:ESPORTSUSDT",
+    "qty_mismatch:aster:ESPORTSUSDT",
+    "leg_missing:binance:ESPORTSUSDT"
+  ]
+}

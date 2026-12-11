@@ -1,0 +1,185 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: trading
+    folder: funding-arb-alerts
+    interval: 1m
+    rules:
+      - uid: td-phase-timeouts
+        title: "bot: phase timeout fired"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: max by (mode) (increase(bot_phase_timeouts_total[30m]))
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        labels:
+          severity: warning
+          domain: trading
+        annotations:
+          summary: "a tick phase hit the watchdog ({{ $labels.mode }})"
+      - uid: td-naked-leg
+        title: "bot: unpaired leg (position failed)"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: sum by (mode) (bot_naked_legs)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        labels:
+          severity: critical
+          domain: trading
+        annotations:
+          summary: "unhedged leg on {{ $labels.mode }}: needs manual unwinding"
+      - uid: td-daily-loss
+        title: "bot: daily loss limit breached"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: min by (mode) (bot_realized_pnl_24h_usd)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [-500]
+        labels:
+          severity: critical
+          domain: trading
+        annotations:
+          summary: "realized PnL over 24h is below -500 USD ({{ $labels.mode }}): the kill switch will stop all entries"
+      - uid: td-halt-switch
+        title: "bot: trading halted"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: max by (mode) (bot_halt_switch_halted)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        labels:
+          severity: critical
+          domain: trading
+        annotations:
+          summary: "halt switch: bot {{ $labels.mode }} is not trading"
+      - uid: td-over-max-hold
+        title: "bot: position older than max_hold"
+        condition: B
+        for: 30m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: max by (mode) (bot_position_over_max_hold)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        labels:
+          severity: warning
+          domain: trading
+        annotations:
+          summary: "a position has outlived the 14-day ceiling ({{ $labels.mode }})"
+
+# Tombstone. Removing a rule from the file does not delete it - Grafana keeps
+# provisioned rules in its own store until told otherwise, so `td-kill-switch`
+# survived its own deletion and kept evaluating.
+deleteRules:
+  - orgId: 1
+    uid: td-kill-switch

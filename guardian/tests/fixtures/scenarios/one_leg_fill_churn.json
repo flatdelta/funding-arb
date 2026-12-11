@@ -1,0 +1,109 @@
+{
+  "name": "Repeated one-leg fills, every rollback successful",
+  "now": "2026-08-09T15:40:00+00:00",
+  "reads": [
+    {
+      "venue": "aster",
+      "ok": true,
+      "legs": []
+    },
+    {
+      "venue": "phemex",
+      "ok": true,
+      "legs": []
+    }
+  ],
+  "book": {
+    "ok": true,
+    "legs": []
+  },
+  "fills": [
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "29425809",
+      "created_at": "2026-08-09T13:40:05+00:00",
+      "position_state": "failed"
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "543c24d2",
+      "created_at": "2026-08-09T13:42:36+00:00",
+      "position_state": "failed"
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "a0636a8e",
+      "created_at": "2026-08-09T15:07:28+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "ad0bb024",
+      "created_at": "2026-08-09T15:09:54+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "22e0de11",
+      "created_at": "2026-08-09T15:12:20+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "cd330dfa",
+      "created_at": "2026-08-09T15:14:52+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "7f36068d",
+      "created_at": "2026-08-09T15:17:19+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "bbe493ce",
+      "created_at": "2026-08-09T15:19:45+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "3d500042",
+      "created_at": "2026-08-09T15:22:10+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "1935eb95",
+      "created_at": "2026-08-09T15:24:36+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "0237db30",
+      "created_at": "2026-08-09T15:27:01+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "da033d42",
+      "created_at": "2026-08-09T15:31:52+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "5853e612",
+      "created_at": "2026-08-09T15:34:17+00:00",
+      "position_state": null
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "position_id": "a912ce28",
+      "created_at": "2026-08-09T15:36:43+00:00",
+      "position_state": null
+    }
+  ],
+  "expect": [
+    "churn:*:ZBTUSDT"
+  ]
+}

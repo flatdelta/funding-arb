@@ -1,0 +1,579 @@
+services:
+
+  # Postgres - bot state store. Gated behind the `deployment` profile so
+  # per-mode `up` (live/dry_run/ testnet/api) does not auto-spawn a duplicate
+  # postgres in their project (which would attach to the shared `arb-network`
+  # with the same DNS alias `postgres` and round-robin clients into an empty
+  # DB).
+  postgres:
+    image: postgres:18.6-alpine
+    profiles:
+      - deployment
+    restart: unless-stopped
+
+    env_file:
+      - ../${BOT_ENV_FILE:-.env}
+
+    environment:
+      - TZ=UTC
+      # PG 18+ refuses to start when /var/lib/postgresql/data is the mount point;
+      # it expects the mount one level up. Either remount at /var/lib/postgresql,
+      # or pin PGDATA to a subdir (chosen here - minimal compose change).
+      - PGDATA=/var/lib/postgresql/data/pgdata
+
+    # Postgres uses shared memory for parallel sort/hash; Docker's default
+    # /dev/shm is 64MB which throttles work_mem-bound queries. 256M is the
+    # commonly recommended floor for non-trivial workloads.
+    shm_size: 256m
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - arb-network
+
+  # Postgres backup. Uses prodrigestivill/postgres-backup-local - pg_dump per
+  # schedule with daily / weekly / monthly retention rolled in.
+  postgres-backup:
+    image: prodrigestivill/postgres-backup-local:18-alpine
+    profiles:
+      - deployment
+    restart: unless-stopped
+
+    env_file:
+      - ../${BOT_ENV_FILE:-.env}
+
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_EXTRA_OPTS=-Z9 --schema=public --blobs
+      - SCHEDULE=${BACKUP_SCHEDULE:-@daily}
+      - BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-7}
+      - BACKUP_KEEP_WEEKS=${BACKUP_KEEP_WEEKS:-4}
+      - BACKUP_KEEP_MONTHS=${BACKUP_KEEP_MONTHS:-6}
+      - HEALTHCHECK_PORT=8080
+      - TZ=UTC
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    volumes:
+      - postgres_backups:/backups
+
+    # The :18-alpine image dropped the bundled /healthcheck.sh in favor of a
+    # JSON status endpoint on HEALTHCHECK_PORT (8080). Hit it from inside.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.05'
+          memory: 32M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - arb-network
+
+  # DB Migration (one-off, runs before bot starts) Usage: make mode-dry && make
+  # db-up
+  migrate:
+    init: true
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    profiles:
+      - tools
+
+    env_file:
+      - ../${BOT_ENV_FILE:-.env}
+
+    # `required: false` - postgres lives under the `deployment` profile in a
+    # different compose project (`-p deployment`); without this, running
+    # migrate under `-p <mode>-tools` would either error out or spawn a
+    # duplicate postgres in the per-mode project. See bot/funding-api below.
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+
+    command: ["alembic", "upgrade", "head"]
+
+    volumes:
+      - ../data_ccxt:/app/data_ccxt
+
+    networks:
+      - arb-network
+
+  # Bot v2 - Trading Bot Container name auto-generated as `<project>-bot-1` so
+  # multiple modes can run in parallel (make up-testnet + make up-live
+  # simultaneously).
+  bot:
+    init: true
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    restart: unless-stopped
+
+    stop_grace_period: 30s
+    stop_signal: SIGTERM
+
+    env_file:
+      - ../${BOT_ENV_FILE:-.env}
+
+    environment:
+      - TZ=UTC
+
+    # `required: false` - postgres lives under the `deployment` profile in a
+    # different compose project (`-p deployment`). Without this, `make up-live`
+    # / `up-dry` / `up-testnet` would either fail (postgres profile inactive)
+    # or spawn a duplicate postgres container in the per-mode project, which
+    # would attach to `arb-network` with the same DNS alias `postgres` and
+    # round-robin clients into an empty DB.
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+
+    volumes:
+      - ../data_ccxt:/app/data_ccxt
+      - ../${LOG_DIR:-logs}:/app/logs
+      - ../${CONFIG_FILE:-config.json}:/app/config.json:ro
+      # Dry_run's simulated treasury plans with the OPERATOR's rail table and
+      # policy, not a copy that can drift. Read-only, and both files are in git
+      # -- addresses and limits, no secrets.
+      - ../config_treasury_routes.json:/app/config_treasury_routes.json:ro
+      - ../config_treasury.json:/app/config_treasury.json:ro
+
+    command: ["python", "-m", "bot", "run", "config.json"]
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c "import time;
+          t=float(open('logs/.heartbeat').read());
+          assert time.time()-t<900"
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: ${BOT_MEM_LIMIT:-4096M}
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - arb-network
+
+  # Backtest (one-off). Usage: make backtest-run
+  backtest:
+    init: true
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    profiles:
+      - tools
+
+    env_file:
+      - ../${BOT_ENV_FILE:-.env}
+
+    volumes:
+      - ../data_ccxt:/app/data_ccxt:ro
+      - ../${CONFIG_FILE:-config.json}:/app/config.json:ro
+      - ../${LOG_DIR:-logs}:/app/logs
+
+    environment:
+      # polars ships its own jemalloc, which by default holds freed pages for
+      # 10 s (dirty) / 10 s (muzzy) before returning them to the OS. Across a
+      # month-long backtest that retention is the memory profile: memray shows
+      # 57% of the peak sitting in `_rjem_je_*` frames, and zeroing both decays
+      # cut a measured run from 10.48 GB peak / 10.24 GB final to 8.35 / 6.91
+      # (-20% / -32%) with no code change.
+      - _RJEM_MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0
+
+    command: ["python", "-m", "backtester", "run", "config.json", "--days", "19"]
+
+    networks:
+      - arb-network
+
+  # Funding Data Daemon - SHARED across all modes. Run as its own project: make
+  # up-daemon Do not let testnet/live auto-start a second copy - would
+  # duplicate CSV writes.
+  funding-data-daemon:
+    init: true
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    profiles:
+      - daemon
+    restart: unless-stopped
+
+    stop_grace_period: 30s
+    stop_signal: SIGTERM
+
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+
+    volumes:
+      - ../data_ccxt:/app/data_ccxt
+      - ../logs_daemon:/app/logs
+      - ../config_daemon.json:/app/config_daemon.json:ro
+      - ../scripts:/app/scripts:ro
+      - ../data_daemon:/app/data_daemon:ro
+
+    entrypoint: ["python"]
+    command: ["-m", "data_daemon", "--config", "/app/config_daemon.json"]
+
+    healthcheck:
+      test: ["CMD", "python", "-m", "data_daemon.healthcheck", "--max-age-sec", "300"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 3072M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+    networks:
+      - arb-network
+
+  # Traefik - Docker-provider reverse proxy in front of funding-api. Bound to
+  # 127.0.0.1:8080 because the host's :80 is owned by an existing nginx
+  # (sentry.trd777.com).
+  traefik:
+    image: traefik:v3.7.17
+    init: true
+    profiles:
+      - api
+    restart: unless-stopped
+
+    environment:
+      # Pin the Docker API version Traefik's embedded client negotiates with.
+      # Traefik v2 defaulted to 1.24, which the host's daemon (>= 29.x)
+      # rejects; v3 negotiates by itself, the pin is kept as a known floor.
+      - DOCKER_API_VERSION=1.45
+
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=${TRAEFIK_NETWORK:-traefik}"
+      - "--entrypoints.web.address=:80"
+      - "--log.level=INFO"
+      - "--accesslog=true"
+      - "--accesslog.fields.headers.defaultmode=keep"
+      - "--api.dashboard=false"
+      - "--ping=true"
+
+    ports:
+      # Localhost-only - host's public :80 is taken by nginx (Sentry). Front
+      # Traefik with nginx (proxy_pass http://127.0.0.1:8080) or add a public
+      # bind here once nginx is migrated/retired.
+      - "127.0.0.1:8080:80"
+
+    volumes:
+      # Read-only socket so Traefik can discover labelled containers.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.05'
+          memory: 32M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - traefik
+
+  # Funding Dashboard REST API. Read-only over data_ccxt CSVs + bot SQLite.
+  funding-api:
+    init: true
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    profiles:
+      - api
+    restart: unless-stopped
+
+    stop_grace_period: 10s
+    stop_signal: SIGTERM
+
+    env_file:
+      # Bearer token + CORS origins live here. See .env.api.example.
+      - path: ../${API_ENV_FILE:-.env.api}
+        required: false
+
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - FUNDING_API_HOST=0.0.0.0
+      - FUNDING_API_PORT=8765
+      # Daemon-level artefacts (shared across all bot deployments).
+      - FUNDING_API_FUNDING_CSV_PATH=/app/data_ccxt/market/funding_rates.csv
+      - FUNDING_API_LIQUIDITY_CSV_PATH=/app/data_ccxt/market/liquidity.csv
+      - FUNDING_API_PRICES_CSV_PATH=/app/data_ccxt/market/prices_hourly.csv
+      - FUNDING_API_WATCHLIST_PATH=/app/data_ccxt/market/active_watchlist.json
+      - FUNDING_API_HEARTBEAT_PATH=/app/data_ccxt/daemon_heartbeat.json
+      # Bot deployments are declared in config_api.json - adding/removing a bot is a
+      # JSON edit + container restart, no compose change required (unless the new
+      # bot's config_path lives outside the volumes already mounted below). See
+      # ../config_api.json and api/api_platform/application/settings.py.
+      - FUNDING_API_BOTS_CONFIG_PATH=/app/config_api.json
+
+    # `required: false` - see `bot` service above. Postgres is started under
+    # `-p deployment` via `make up-deployment`; `make up-api` (`-p api`) must
+    # not pull a second postgres into its own project.
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+
+    volumes:
+      # Read-only - bot/daemon are the writers.
+      - ../data_ccxt:/app/data_ccxt:ro
+      - ../${API_BOTS_CONFIG_FILE:-config_api.json}:/app/config_api.json:ro
+      # Per-bot config files. Add new entries when config_api.json grows bots
+      # whose config_path lives outside data_ccxt.
+      - ../${CONFIG_FILE_LIVE:-config.live.json}:/app/config.live.json:ro
+      - ../${CONFIG_FILE_DRY_RUN:-config.dry_run.json}:/app/config.dry_run.json:ro
+      - ../${CONFIG_FILE_SHADOW:-config.shadow.json}:/app/config.shadow.json:ro
+      - ../${LOG_DIR:-logs}:/app/logs
+
+    command: ["python", "-m", "api"]
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/v1/_alive', timeout=2).read()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 640M
+        reservations:
+          cpus: '0.05'
+          memory: 64M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - arb-network
+      - traefik
+
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
+      - "traefik.http.routers.funding-api.rule=Host(`${FUNDING_API_HOST_NAME:-api.example.com}`)"
+      - "traefik.http.routers.funding-api.entrypoints=${TRAEFIK_ENTRYPOINTS:-web}"
+      - "traefik.http.services.funding-api.loadbalancer.server.port=8765"
+
+  # Treasury migrate (one-off). Applies the treasury alembic chain (treasury_*
+  # tables + treasury_alembic_version) against the shared bot DB - logically
+  # isolated by table prefix + dedicated version table.
+  treasury-migrate:
+    init: true
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    profiles:
+      - tools
+    env_file:
+      - ../${BOT_ENV_FILE:-.env}
+    environment:
+      # treasury reads its DB from TREASURY_DATABASE_URL; reuse the bot's DB.
+      - TREASURY_DATABASE_URL=${DATABASE_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    command: ["python", "-m", "treasury", "migrate"]
+    networks:
+      - arb-network
+
+  # Exposure guardian - the independent process that compares what every venue
+  # holds with what the DB believes, and the venues with each other. Own
+  # container, own heartbeat, the bot's trading env (no withdrawal keys); keeps
+  # reporting when the bot or postgres is down.
+  exposure-guardian:
+    init: true
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    profiles:
+      - guardian
+    restart: unless-stopped
+
+    stop_grace_period: 30s
+    stop_signal: SIGTERM
+
+    env_file:
+      - ../${BOT_ENV_FILE:-.env}
+
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - GUARDIAN_DATABASE_URL=${DATABASE_URL}
+
+    # No depends_on: the guardian must come up and keep polling with postgres
+    # absent - that is one of its acceptance criteria.
+
+    volumes:
+      - ../config_guardian.json:/app/config_guardian.json:ro
+      # The bot's own venue list is unioned in at startup (bot_config_path).
+      - ../${CONFIG_FILE:-config.json}:/app/config.json:ro
+      # Shared with the bot: this is where the halt file lives
+      # (FUNDING_ARB_HALT_FILE=/app/data_ccxt/halt_live in .env.live).
+      - ../data_ccxt:/app/data_ccxt
+      - ../${GUARDIAN_LOG_DIR:-logs_guardian}:/app/logs
+      - ../scripts:/app/scripts:ro
+
+    command: ["python", "-m", "guardian", "run"]
+
+    healthcheck:
+      # Liveness and sight: a loop that ticks while every venue read fails is
+      # blind, not healthy.
+      test:
+        [
+          "CMD",
+          "python",
+          "-m",
+          "guardian",
+          "healthcheck",
+          "--max-age-sec",
+          "300",
+          "--max-sight-age-sec",
+          "900",
+        ]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          # ccxt markets for eleven venues, same footprint as the coordinator.
+          memory: 1024M
+        reservations:
+          cpus: '0.05'
+          memory: 64M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - arb-network
+
+networks:
+  arb-network:
+    name: ${ARB_NETWORK:-funding_arb_network}
+    external: true
+  traefik:
+    name: ${TRAEFIK_NETWORK:-traefik}
+    external: true
+
+volumes:
+  postgres_data:
+  postgres_backups:

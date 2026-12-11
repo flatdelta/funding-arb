@@ -1,0 +1,239 @@
+{
+  "uid": "obs-operations",
+  "title": "Operations - the page every alert points at",
+  "description": "Built from a gap rather than a wish: eleven exported metrics had no panel anywhere, and SEVEN of them were alerted. An alert with nowhere to look is a page you build at 3am. This is that page.",
+  "tags": ["ops", "funding-arb"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Liveness - is anything still running",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Bot heartbeat age",
+      "description": "Server-computed, not a client guess. The stale threshold is 3x the 30s write cadence; a bot whose loop wedges stops writing and this climbs. dry_run once read `unknown` here because a 108s synchronous volatility refresh starved the heartbeat task.",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 60 },
+              { "color": "red", "value": 90 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "instant": true, "expr": "bot_heartbeat_age_seconds", "legendFormat": "{{mode}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Bot uptime",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "instant": true, "expr": "bot_uptime_seconds", "legendFormat": "{{mode}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Loop tick rate (per minute)",
+      "description": "A wedged loop stops incrementing.",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "targets": [
+        { "refId": "A", "expr": "increase(bot_loop_tick[5m]) / 5", "legendFormat": "bot {{mode}}" },
+        { "refId": "B", "expr": "increase(daemon_tick[5m]) / 5", "legendFormat": "daemon" }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Positions - the expensive failure family",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 7 }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Positions by state",
+      "description": "`failed` is a HalfOpen position - one leg filled and the other did not, i.e. a NAKED directional bet in a delta-neutral strategy.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byRegexp", "options": ".*failed.*" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          }
+        ]
+      },
+      "targets": [
+        { "refId": "A", "expr": "bot_positions_by_state", "legendFormat": "{{mode}} {{state}}" }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Positions past max_hold",
+      "description": "The exit that should have fired and did not. Zero is the only healthy value.",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "instant": true, "expr": "bot_position_over_max_hold", "legendFormat": "{{mode}}" }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "gauge",
+      "title": "Worst margin ratio",
+      "description": "Distance to the pre-liquidation guard, across open positions. At leverage 1 this rarely moves; when it does, it is the one price-fast exit the strategy has.",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 0.3 },
+              { "color": "red", "value": 0.4 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "instant": true, "expr": "bot_max_margin_ratio", "legendFormat": "{{mode}}" }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Tick phases that hit their watchdog",
+      "description": "Counted since process start, so any rise is a new trip.",
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "targets": [
+        { "refId": "A", "expr": "bot_phase_timeouts_total", "legendFormat": "{{mode}}" }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "title": "Collection - the budget the bot shares",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 16 }
+    },
+    {
+      "id": 21,
+      "type": "bargauge",
+      "title": "Request budget spent, per venue",
+      "description": "The venue's own counter, off the response headers the daemon already receives - not a count of our calls. binance and aster meter market data and ORDER PLACEMENT in one per-IP bucket, so this is how close collection is to starving the bot. 70 is where RateBudgetBoard stands the elastic enrichment pass down. A venue that reports nothing (bybit, okx, every native DEX) is ABSENT here, not zero.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "noValue": "no venue reports a counter",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 55 },
+              { "color": "red", "value": 70 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "displayMode": "gradient", "orientation": "horizontal" },
+      "targets": [
+        { "refId": "A", "instant": true, "expr": "daemon_rate_budget_pct", "legendFormat": "{{venue}}" }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Request budget over time",
+      "description": "Watch this after raising watchlist_max_pairs: the enrichment fan-out is what spends the share.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "max": 100 },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "daemon_rate_budget_pct", "legendFormat": "{{venue}}" }
+      ]
+    },
+    {
+      "id": 23,
+      "type": "bargauge",
+      "title": "Dataset freshness vs its own threshold",
+      "description": "1.0 = at the threshold the API computes. Interval poisoning lived in this blind spot: collection looks alive while one dataset stops moving.",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 25 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "fieldConfig": {
+        "defaults": {
+          "max": 1.5,
+          "min": 0,
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 0.8 },
+              { "color": "red", "value": 1.0 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "displayMode": "gradient", "orientation": "horizontal" },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "expr": "daemon_data_age_seconds / daemon_data_threshold_seconds",
+          "legendFormat": "{{source}}"
+        }
+      ]
+    }
+  ]
+}

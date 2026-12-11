@@ -1,0 +1,59 @@
+# funding-arb Ruff configuration
+target-version = "py314"
+line-length = 119
+exclude = [
+    "scripts/*.py",
+    "bot/scripts/*.py",
+    "backtester/scripts/*.py",
+]
+
+[format]
+quote-style = "preserve"
+
+[lint]
+select = [
+    "E", "W", "F", "I", "UP",
+    "B", "S", "ASYNC",
+    "SIM", "C4", "RUF", "PERF", "N",
+    "T20", "DTZ", "LOG", "ERA",
+    "TC", "PTH",
+]
+ignore = [
+    "E501",
+    "RUF012",
+    "DTZ005",
+    "TC001",
+    "TC002",
+    "TC003",
+    "S101",
+]
+
+[lint.isort]
+known-first-party = ["bot", "backtester", "data_daemon", "treasury", "guardian"]
+lines-after-imports = 2
+force-single-line = false
+
+[lint.flake8-type-checking]
+runtime-evaluated-base-classes = [
+    "sqlalchemy.orm.DeclarativeBase",
+]
+
+[lint.per-file-ignores]
+# Migrations
+"bot/infrastructure/persistence/migrations/*" = ["E501", "ERA001", "F401", "UP", "N"]
+"treasury/infrastructure/persistence/migrations/*" = ["E501", "ERA001", "F401", "UP", "N"]
+# Tests - assert, test creds, blocking IO in setup, pathlib
+"bot/tests/*" = ["S101", "S105", "S106", "S311", "ASYNC230", "ASYNC240", "PTH123", "SIM115"]
+"backtester/tests/*" = ["S101", "S105", "S106", "S311", "ASYNC230", "ASYNC240", "PTH123", "SIM115"]
+"data_daemon/tests/*" = ["S101", "S105", "S106", "S311", "ASYNC230", "ASYNC240", "PTH123", "SIM115"]
+"api/tests/*" = ["S101", "S105", "S106", "S311", "ASYNC230", "ASYNC240", "PTH123", "SIM115"]
+"treasury/tests/*" = ["S101", "S105", "S106", "S311", "ASYNC230", "ASYNC240", "PTH123", "SIM115"]
+"guardian/tests/*" = ["S101", "S105", "S106", "S311", "ASYNC230", "ASYNC240", "PTH123", "SIM115"]
+# Scripts + reporting - print, blocking IO, assert
+"bot/scripts/*" = ["T20", "ASYNC230", "ASYNC240", "S101"]
+# CLI - subprocess partial path
+"bot/__main__.py" = ["S607"]
+# Domain invariant asserts
+"bot/domain/entities/*" = ["S101"]
+# UoW session guards
+"bot/infrastructure/persistence/unit_of_work.py" = ["S101"]

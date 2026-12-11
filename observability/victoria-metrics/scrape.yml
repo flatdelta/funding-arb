@@ -1,0 +1,127 @@
+# Scrape targets for VictoriaMetrics' built-in scraper (-promscrape.config).
+#
+# Static targets, not docker_sd: the service list is declared in the compose
+# file one directory up - model coupling by name at zero distance (same PR),
+# and a second docker.sock consumer would buy nothing.
+
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: victoria-metrics
+    static_configs:
+      - targets: ["victoria-metrics:8428"]
+
+  - job_name: victoria-logs
+    static_configs:
+      - targets: ["victoria-logs:9428"]
+
+  - job_name: alloy
+    static_configs:
+      - targets: ["alloy:12345"]
+
+  - job_name: grafana
+    static_configs:
+      - targets: ["grafana:3000"]
+
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      # Only per-container rows (root cgroup rows carry an empty name).
+      - source_labels: [name]
+        regex: ".+"
+        action: keep
+      # Cardinality guard, layer 2 of 2 (layer 1 is --disable_metrics): keep
+      # exactly the families the alerts and the containers dashboard consume.
+      # 17 containers x these 9 families ~ ~1k active series - nothing for VM;
+      # the default set would be the mem-ceiling rake with a new handle.
+      - source_labels: [__name__]
+        # One line on purpose: a folded scalar injects spaces into the regex
+        # and silently kills the keep-list.
+        # yamllint disable rule:line-length
+        regex: "container_(cpu_usage_seconds_total|memory_working_set_bytes|memory_usage_bytes|spec_memory_limit_bytes|oom_events_total|start_time_seconds|last_seen|network_(receive|transmit)_bytes_total)"
+        # yamllint enable rule:line-length
+        action: keep
+      # The label dictionary shared with the logs pipeline (Alloy): dashboards
+      # join metrics with logs on compose_project + compose_service, so both
+      # pipelines MUST emit identical label names - pinned by
+      # tests/test_observability_stack_parity.py.
+      - source_labels: [container_label_com_docker_compose_project]
+        target_label: compose_project
+      - source_labels: [container_label_com_docker_compose_service]
+        target_label: compose_service
+
+  # Absent until `make up-observability-business`; VM tolerates down targets,
+  # and the parity test knows these two service names too.
+
+  - job_name: sql-exporter
+    static_configs:
+      - targets: ["sql-exporter-live:9399"]
+        labels:
+          mode: live
+      - targets: ["sql-exporter-dry:9399"]
+        labels:
+          mode: dry_run
+
+  - job_name: bot-health
+    metrics_path: /probe
+    params:
+      module: [bot_health]
+    static_configs:
+      - targets: ["http://funding-api:8765/api/v1/bots/live/health"]
+        labels:
+          mode: live
+      - targets: ["http://funding-api:8765/api/v1/bots/dry_run/health"]
+        labels:
+          mode: dry_run
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: json-exporter:7979
+
+  - job_name: daemon-health
+    metrics_path: /probe
+    params:
+      module: [daemon_health]
+    static_configs:
+      - targets: ["http://funding-api:8765/api/v1/health/daemon"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: json-exporter:7979
+
+  - job_name: bot-gates
+    metrics_path: /probe
+    params:
+      module: [bot_gates]
+    static_configs:
+      - targets: ["http://funding-api:8765/api/v1/bots/live/gates"]
+        labels:
+          mode: live
+      - targets: ["http://funding-api:8765/api/v1/bots/dry_run/gates"]
+        labels:
+          mode: dry_run
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: json-exporter:7979
+
+  - job_name: daemon-freshness
+    metrics_path: /probe
+    params:
+      module: [daemon_freshness]
+    static_configs:
+      - targets: ["http://funding-api:8765/api/v1/health/freshness"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: json-exporter:7979

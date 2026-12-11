@@ -1,0 +1,54 @@
+# Reads only v_api_treasury_* (treasury migration 0012 renamed the 0011 v_obs_
+# set: one read contract per dataset, named for the data - the API and this
+# exporter consume the same views, so they cannot drift apart). Live DB only -
+# the treasury runs against funding_bot_live.
+collector_name: treasury
+metrics:
+  - metric_name: treasury_transfer_in_flight_age_seconds
+    type: gauge
+    help: "Max age of in-flight transfers per lane."
+    key_labels: [source_venue, dest_venue]
+    values: [age]
+    query: |
+      SELECT source_venue, dest_venue,
+             max(extract(epoch FROM (now() - updated_at))) AS age
+      FROM v_api_treasury_transfers
+      WHERE state = 'in_flight'
+      GROUP BY source_venue, dest_venue
+
+  - metric_name: treasury_transfers_by_state
+    type: gauge
+    help: "Transfer count per ledger state."
+    key_labels: [state]
+    values: [cnt]
+    query: |
+      SELECT state, count(*) AS cnt FROM v_api_treasury_transfers GROUP BY state
+
+  - metric_name: treasury_intents_1h
+    type: gauge
+    help: "Funding intents by outcome over the last hour; released/failed here is the -4026 shape."
+    key_labels: [status]
+    values: [cnt]
+    query: |
+      SELECT status, count(*) AS cnt FROM v_api_treasury_funding_intents
+      WHERE created_at >= now() - interval '1 hour'
+      GROUP BY status
+
+  - metric_name: treasury_capital_usd
+    type: gauge
+    help: >-
+      Latest capital snapshot per venue+currency: the coordinator's planning projection at rest.
+    key_labels: [venue, currency, kind]
+    values: [amount]
+    query: |
+      SELECT venue, currency, kind, amount FROM (
+        SELECT DISTINCT ON (venue, currency)
+               venue, currency, 'total' AS kind, total AS amount
+        FROM v_api_treasury_capital ORDER BY venue, currency, created_at DESC
+      ) t
+      UNION ALL
+      SELECT venue, currency, kind, amount FROM (
+        SELECT DISTINCT ON (venue, currency)
+               venue, currency, 'reservable' AS kind, reservable AS amount
+        FROM v_api_treasury_capital ORDER BY venue, currency, created_at DESC
+      ) r

@@ -1,0 +1,212 @@
+[project]
+name = "funding-arb"
+version = "2.0.0"
+description = "Delta-neutral DEX-CEX funding rate arbitrage system"
+requires-python = ">=3.14"
+license = "AGPL-3.0-or-later"
+dependencies = [
+    # Async runtime
+    "aiohttp>=3.9.0",
+    "uvloop>=0.19.0; sys_platform != 'win32'",
+    # Exchange connectivity
+    "ccxt>=4.2.0",
+    "eth-account>=0.11.0",
+    "edgex-python-sdk>=2.0.0",
+    # Lighter official SDK - used only by the treasury's fast-withdraw rail (L2
+    # pool transfer -> Arbitrum payout).
+    "lighter-sdk @ git+https://github.com/elliottech/lighter-python@v1.1.0",
+    # Hyperliquid L1 action hashing (msgpack-packed action + nonce -> keccak ->
+    # EIP-712 sign by agent). Tiny, stable C-extension.
+    "msgpack>=1.0",
+    # Database
+    "sqlalchemy[asyncio]>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.13.0",
+    # DI + CLI
+    "dishka>=1.9.0",
+    "click>=8.1.0",
+    # Observability
+    "structlog>=24.0.0",
+    # Config
+    "python-dotenv>=1.0.0",
+    "httpx>=0.28.1",
+    # Fast JSON (Rust-backed; replaces stdlib json on hot paths)
+    "orjson>=3.10.0",
+    "duckdb>=1.5.2",
+    "matplotlib>=3.10.9",
+    "pandas>=3.0.2",
+    # Columnar market-data store
+    "pyarrow>=18.0.0",
+    "polars>=1.20.0",
+    # REST API (api/)
+    "fastapi>=0.135.0",
+    "uvicorn[standard]>=0.42.0",
+    "pydantic-settings>=2.13.0",
+    "opentelemetry-sdk>=1.42.1",
+    "opentelemetry-exporter-otlp-proto-http>=1.42.1",
+]
+
+[project.optional-dependencies]
+api = [
+    "fastapi>=0.135.0",
+    "uvicorn[standard]>=0.42.0",
+    "pydantic-settings>=2.13.0",
+]
+
+[project.scripts]
+bot = "bot.__main__:cli"
+funding-api = "api.__main__:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "pytest-asyncio>=1.3.0",
+    "pytest-cov>=6.0.0",
+    "mypy>=1.20.0",
+    "pre-commit>=4.0.0",
+    "ruff>=0.15.0",
+    "hypothesis>=6.152.1",
+    "testcontainers[postgres]>=4.0",
+    # Async sqlite driver - used by treasury funding_submitter provider test
+    # (creates an aiosqlite engine to exercise the enabled-branch wiring).
+    "aiosqlite>=0.22",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+# "tests/" holds repo-WIDE guards that belong to no single context (e.g. the
+# operator-script import check, which walks scripts/ and every bounded
+# context). Keeping them out of shared/tests/ preserves that tree's meaning:
+# shared is a leaf, and its tests should not import the whole repository.
+testpaths = ["tests", "bot/tests", "backtester/tests", "data_daemon/tests", "api/tests", "shared/tests", "treasury/tests", "guardian/tests"]
+filterwarnings = [
+    "ignore::DeprecationWarning:lighter",
+    "ignore::DeprecationWarning:websockets",
+]
+
+[tool.coverage.run]
+source = ["bot", "backtester", "data_daemon", "api", "shared", "treasury", "guardian"]
+branch = true
+omit = [
+    # Entry points wire DI - covered by integration tests indirectly.
+    "*/__main__.py",
+    # Live composition factories (real ccxt/aster clients + DB engines) -
+    # exercised by the treasury snapshot CLI, balance smoke, and executor
+    # service entry points.
+    "treasury/infrastructure/balances/live_builder.py",
+    # Exposure guardian: one gateway per venue from live credentials, exercised
+    # by `python -m guardian once` and the container.
+    "guardian/infrastructure/live_builder.py",
+    "treasury/application/coordinator_builder.py",
+    "treasury/infrastructure/rail/executor_builder.py",
+    "treasury/infrastructure/rail/ccxt_watcher_client.py",
+    # Live-only SDK wrapper (lighter fast withdraw): every line is an SDK call
+    # sequence against the venue, validated by mainnet smokes.
+    "treasury/infrastructure/rail/lighter_fast_withdraw.py",
+    "treasury/infrastructure/observability.py",
+    "bot/infrastructure/treasury/funding_submitter_adapter.py",
+    # the outbox writer is exercised by the executor's tests, which live outside this repository
+    "treasury/infrastructure/rail/funding_intent_client.py",
+    # Standalone smoke / research scripts, not on any production path.
+    "*/scripts/smoke_*.py",
+    "*/scripts/diagnose_*.py",
+    # Operator pre-flight CLI: argument parsing, an IPv4 pin and a printed
+    # table around `bot.infrastructure.config.reachability`, which is
+    # unit-tested at 100%. Its own body only runs against live credentials.
+    "*/scripts/preflight_*.py",
+    "*/scripts/analyze_*.py",
+    "*/scripts/sweep_*.py",
+    "*/scripts/migrate_state.py",
+    "scripts/*",
+    "backtester/scripts/*",
+    # Logging setup is one-time wiring; meaningful tests would just inspect the
+    # structlog config dict.
+    "*/logging.py",
+    # Tests themselves.
+    "*/tests/*",
+    "*/conftest.py",
+    # Operator-facing CLI integration and output formatters.
+    "bot/presentation/telegram_commands.py",
+    "backtester/reporting/console.py",
+    "backtester/sweep/reporting.py",
+    "backtester/sweep/runner.py",
+    "backtester/engine/aggregated_parallel.py",
+    "backtester/config/loader.py",
+    # SQLAlchemy declarative model declarations - class bodies are already
+    # executed at import time (via `Base.metadata.create_all` in test
+    # fixtures); coverage shows them as uncovered when the specific column or
+    # constraint isn't directly accessed in tests.
+    "*/models/*.py",
+    "*/migrations/*.py",
+    # Alembic version files live one level deeper (.../migrations/versions/).
+    # Now that the testcontainer schema is built via alembic upgrade head, the
+    # upgrade() bodies do execute, but downgrade() never runs in tests.
+    "*/migrations/versions/*.py",
+    # Process entry points / async main loops with signal handlers.
+    "bot/presentation/bot.py",
+    "data_daemon/application/daemon_service.py",
+    # Live-API SDK wrappers - one method per HTTP endpoint, exercised by
+    # paper/dry-run/live runs against the actual venue. Mock-based unit tests
+    # would just re-state the endpoint shapes.
+    "bot/infrastructure/exchanges/aster_v3/api.py",
+    "bot/infrastructure/exchanges/ccxt_public_quote_source.py",
+    # Backtester historical-data CSV/parquet loaders for ad-hoc replay and the
+    # price-cache lookups they back. Same operator-facing CLI category as
+    # backtester/sweep/* and backtester/reporting/*.
+    "backtester/data/historical_data.py",
+    # Subprocess wrapper around scripts/refresh_intervals.py - exercised by the
+    # data-daemon docker entrypoint, not by unit tests.
+    "data_daemon/application/refresh_intervals.py",
+    "bot/infrastructure/persistence/repositories/standalone_stores.py",
+    "bot/infrastructure/persistence/repositories/standalone_reader.py",
+    # DI provider that builds gateways from env credentials; exercised by
+    # container-level integration tests, not unit tests. Branches cover
+    # live/testnet/dry-run x Aster-vs-CCXT dispatch.
+    "bot/di/providers/exchanges.py",
+    # Live-CEX/DEX data sources - wrap CCXT and venue-native APIs and are
+    # validated against real testnets; the test suite covers symbol filtering
+    # and per-method shape, not the entire fetch path.
+    "data_daemon/infrastructure/exchanges/ccxt_cex_source.py",
+    "data_daemon/infrastructure/exchanges/ccxt_dex_source.py",
+    "data_daemon/infrastructure/exchanges/hyperliquid_source.py",
+    # Live ccxt-side trading gateway and live AsterV3 gateway; covered by
+    # integration smoke against testnet credentials.
+    "bot/infrastructure/exchanges/ccxt_live_gateway.py",
+    "bot/infrastructure/exchanges/aster_v3/gateway.py",
+    # Live-API providers that fetch funding intervals from each venue.
+    "bot/infrastructure/market_data/exchange_api_interval_provider.py",
+    # Backtester engine internals. simulator.py is now gated (un-omitted) -
+    # covered by test_simulator_coverage's real run_backtest scenarios plus
+    # justified per-line pragmas on defensive guards / threshold-continues whose
+    # stats + ramp logic are domain-tested. spread_cache/state remain operator-
+    # tuning internals exercised only end-to-end.
+    "backtester/engine/spread_cache.py",
+    "backtester/engine/state.py",
+    "backtester/sweep/config_generator.py",
+    # Background loop runners - async tasks (margin, gate-state) that only run
+    # end-to-end. The wrapped use cases are unit-tested.
+    "bot/application/services/background_loops.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+    "\\.\\.\\.",  # Protocol method bodies
+]
+show_missing = true
+skip_covered = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+# lighter-sdk resolves from a git URL (pinned tag - its bundled signer .so must
+# match ccxt's ctypes ABI); hatch rejects direct references unless this is set.
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["bot", "backtester", "api", "shared", "treasury", "guardian"]

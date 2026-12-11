@@ -1,0 +1,227 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: liveness
+    folder: funding-arb-alerts
+    interval: 1m
+    rules:
+      - uid: lv-bot-stale
+        title: "bot: heartbeat stale (server verdict)"
+        isPaused: true
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: max by (mode) (bot_heartbeat_stale)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        labels:
+          severity: critical
+          domain: liveness
+        annotations:
+          summary: "heartbeat of bot {{ $labels.mode }} is stale (as judged by the API server)"
+      - uid: lv-target-down
+        title: "scrape target down"
+        condition: B
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: min by (job) (up)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        labels:
+          severity: warning
+          domain: liveness
+        annotations:
+          summary: "target {{ $labels.job }} is down (401, network or container)"
+      - uid: lv-daemon-heartbeat-lost
+        title: "daemon: heartbeat not updated for 3m"
+        condition: B
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: max(daemon_heartbeat_age_seconds)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [180]
+        labels:
+          severity: critical
+          domain: liveness
+        annotations:
+          summary: "the daemon is down: no heartbeat for 3 minutes"
+      - uid: lv-daemon-phase-stuck
+        title: "daemon: a collection phase has been running for 20m"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: max by (phase) (daemon_phase_elapsed_seconds)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [1200]
+        labels:
+          severity: warning
+          domain: liveness
+        annotations:
+          summary: "phase {{ $labels.phase }} has been collecting for more than 20 minutes"
+      - uid: lv-git-mismatch
+        title: "bots: git revisions differ"
+        isPaused: true
+        condition: B
+        for: 30m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: count(count by (version) (bot_info))
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [1]
+        labels:
+          severity: warning
+          domain: liveness
+        annotations:
+          summary: "live and dry_run have been built from different revisions for more than 30m"
+      - uid: lv-data-stale
+        title: "daemon: a dataset is older than its freshness threshold"
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (source)
+                (daemon_data_age_seconds / daemon_data_threshold_seconds)
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [1]
+        labels:
+          severity: critical
+          domain: liveness
+        annotations:
+          summary: "dataset {{ $labels.source }} is older than its freshness threshold"
+
+# Removing a rule from this file does not stop Grafana evaluating it -
+# td-kill-switch kept firing after its own deletion. lv-daemon-wedged read
+# increase(daemon_tick[15m])<1 as a wedge; the tick only advances when a tick
+# FINISHES, so the hourly phase held it still for 17 minutes and the rule fired
+# every hour for two days without the daemon ever being stuck. Buried, not
+# renamed: liveness is now lv-daemon-heartbeat-lost and a stuck phase is
+# lv-daemon-phase-stuck.
+deleteRules:
+  - orgId: 1
+    uid: lv-daemon-wedged

@@ -1,0 +1,21 @@
+# Datasources with PINNED uids. Alert rules and dashboards reference
+# datasources by uid; without the pin, recreating the Grafana container would
+# mint fresh uids and silently orphan every provisioned rule - the dead-flag
+# failure shape in a new costume.
+apiVersion: 1
+
+datasources:
+  - name: VictoriaMetrics
+    uid: vm
+    type: prometheus  # VM is PromQL-compatible; the stock type = one plugin seam, not two
+    access: proxy
+    url: http://victoria-metrics:8428
+    isDefault: true
+    jsonData:
+      timeInterval: 30s
+
+  - name: VictoriaLogs
+    uid: vl
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://victoria-logs:9428

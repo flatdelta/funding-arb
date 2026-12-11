@@ -1,0 +1,72 @@
+{
+  "trading_mode": "live",
+  "dry_run": false,
+  "trading_dex": [
+    "aster"
+  ],
+  "trading_cex": [
+    "binance",
+    "okx"
+  ],
+  "max_positions": 4,
+  "max_per_exchange": 10,
+  "cooldown_same_symbol_sec": 3600,
+  "position_size_usd": 250,
+  "leverage": 1.0,
+  "initial_capital": 2500,
+  "max_margin_ratio": 0.85,
+  "margin_pre_liq_threshold": 0.4,
+  "scan_interval_sec": 300,
+  "monitor_interval_sec": 60,
+  "min_entry_score": 0.55,
+  "min_live_spread_pct": 0.05,
+  "min_avg_spread_3d_apr": 103.0,
+  "max_avg_spread_3d_apr": 200.0,
+  "min_rate_stability_3d": 0.54,
+  "min_rate_history_hours": 14.0,
+  "max_entry_spread_pct": -1.9,
+  "pessimistic_basis_enabled": true,
+  "pessimistic_basis_bps_factor": 0.75,
+  "max_spread_decay_4h": 0.72,
+  "current_vs_avg_min_ratio": 0.27,
+  "w_persistence": 0.36,
+  "w_breakeven": 0.44,
+  "w_magnitude": 0.25,
+  "w_entry_penalty": 0.12,
+  "w_streak": 0.0,
+  "breakeven_max_hours": 49.0,
+  "min_hold_apr_24h": 31.0,
+  "inversion_grace_hours": 1.0,
+  "inversion_min_hold_hours": 8.0,
+  "opp_cost_ratio": 1.5,
+  "max_hold_days": 7.0,
+  "hard_stop_loss_pct": 0.03,
+  "bleeding_min_hold_hours": 10.0,
+  "rolling_funding_hours": 0,
+  "liquidity_check_enabled": true,
+  "liquidity_blocking": false,
+  "liquidity_min_oi_multiple": 100,
+  "liquidity_min_depth_ratio": 20.0,
+  "liquidity_max_bid_ask_pct": 0.3,
+  "volatility_check_enabled": true,
+  "volatility_blocking": false,
+  "volatility_max_annualized": 5.0,
+  "volatility_window_hours": 168,
+  "max_basis_deterioration_pct": 0.003,
+  "basis_range_size_start_pct": 3.5,
+  "basis_range_size_end_pct": 9.5,
+  "dex_taker_fees": {
+    "aster": 0.00045,
+    "lighter": 0.0
+  },
+  "cex_taker_fees": {
+    "okx": 0.0005,
+    "binance": 0.0004
+  },
+  "data": {
+    "prices_csv": "data_ccxt/market/prices_hourly.csv",
+    "funding_csv": "data_ccxt/market/funding_rates.csv",
+    "liquidity_csv": "data_ccxt/market/liquidity.csv"
+  },
+  "log_file": "logs/bt_canonical.log"
+}

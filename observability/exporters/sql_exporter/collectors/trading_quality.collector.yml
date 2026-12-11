@@ -1,0 +1,71 @@
+# The identity is exact and was verified on all 68 closed trades
+# before this file existed:
+#     realized_pnl = funding_received - total_fees + price_pnl
+# so price_pnl (the basis component) = realized - funding + fees.
+collector_name: trading_quality
+metrics:
+  - metric_name: trades_closed_by_reason_7d
+    type: gauge
+    help: "Closed trades per exit reason over 7d. spread_decayed is the #4b research subject."
+    key_labels: [close_reason]
+    values: [cnt]
+    query: |
+      SELECT close_reason, count(*) AS cnt FROM v_api_trades
+      WHERE closed_at >= now() - interval '7 days'
+      GROUP BY close_reason
+
+  - metric_name: pnl_by_reason_7d_usd
+    type: gauge
+    help: "Net realized PnL per exit reason over 7d."
+    key_labels: [close_reason]
+    values: [pnl]
+    query: |
+      SELECT close_reason, sum(realized_pnl_usd) AS pnl FROM v_api_trades
+      WHERE closed_at >= now() - interval '7 days'
+      GROUP BY close_reason
+
+  - metric_name: pnl_component_30d_usd
+    type: gauge
+    help: >-
+      The basis-leak decomposition per venue pair over 30d: funding collected,
+      fees paid, and the price component that eats them.
+    key_labels: [venue_pair, component]
+    values: [amount]
+    query: |
+      SELECT long_exchange || '/' || short_exchange AS venue_pair,
+             'funding' AS component, sum(funding_received_usd) AS amount
+      FROM v_api_trades WHERE closed_at >= now() - interval '30 days'
+      GROUP BY 1
+      UNION ALL
+      SELECT long_exchange || '/' || short_exchange,
+             'fees', -sum(total_fees_usd)
+      FROM v_api_trades WHERE closed_at >= now() - interval '30 days'
+      GROUP BY 1
+      UNION ALL
+      SELECT long_exchange || '/' || short_exchange,
+             'basis', sum(realized_pnl_usd - funding_received_usd + total_fees_usd)
+      FROM v_api_trades WHERE closed_at >= now() - interval '30 days'
+      GROUP BY 1
+
+  - metric_name: trade_hold_hours_30d
+    type: gauge
+    help: "Average hold time per venue pair; the slow-decay class lives in the tail."
+    key_labels: [venue_pair]
+    values: [hours]
+    query: |
+      SELECT long_exchange || '/' || short_exchange AS venue_pair,
+             avg(extract(epoch FROM (closed_at - opened_at)) / 3600) AS hours
+      FROM v_api_trades WHERE closed_at >= now() - interval '30 days'
+      GROUP BY 1
+
+  - metric_name: open_positions_by_venue
+    type: gauge
+    help: "Open positions per venue (both legs counted) - slot occupancy in one glance."
+    key_labels: [venue]
+    values: [cnt]
+    query: |
+      SELECT venue, count(*) AS cnt FROM (
+        SELECT long_exchange AS venue FROM v_api_positions WHERE state = 'open'
+        UNION ALL
+        SELECT short_exchange FROM v_api_positions WHERE state = 'open'
+      ) legs GROUP BY venue
