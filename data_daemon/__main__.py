@@ -75,6 +75,7 @@ def healthcheck(file: str, max_age_sec: int) -> None:
 @cli.command()
 @click.pass_context
 def stats(ctx: click.Context) -> None:
+    """Show collection statistics."""
     settings = _load_settings(ctx.obj["config"])
 
     from data_daemon.infrastructure.persistence.parquet_writer import (

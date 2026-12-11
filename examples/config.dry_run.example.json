@@ -127,6 +127,7 @@
   "min_free_equity": 450,
   "treasury_funding_enabled": true,
   "treasury_funding_amount_usd": "200",
+  "dry_run_capital_epoch": "2026-01-01T00:00:00+00:00",
   "treasury_routes_path": "data_ccxt/config_treasury_routes.dry_run.json",
   "treasury_funding_currency_by_venue": {
     "apex": "USDC",

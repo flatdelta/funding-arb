@@ -53,18 +53,29 @@ Dry-run trades on public quotes with simulated fills and needs no exchange
 credentials. It needs a PostgreSQL database and market data from the daemon.
 
 ```bash
-cp .env.example .env                                          # set DATABASE_URL, TRADING_MODE=dry_run
+# a local database: the processes default to funding_bot / funding_bot on localhost:5432
+docker run -d --name funding-arb-pg -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=funding_bot -e POSTGRES_PASSWORD=funding_bot -e POSTGRES_DB=funding_bot \
+  postgres:18-alpine
+
 cp examples/config.dry_run.example.json config.dry_run.json
 mkdir -p data_ccxt logs                                       # runtime directories, untracked
 uv run python -m scripts.build_dry_run_routes                 # lanes table for the simulated treasury
 uv run alembic upgrade head                                   # engine schema
 
 uv run python -m data_daemon --config config_daemon.json      # collect market data (keep it running)
-uv run python -m bot run config.dry_run.json                  # the dry-run engine
+uv run python -m bot run config.dry_run.json                  # the dry-run engine, in a second terminal
 ```
 
-The engine trades on what the data daemon has collected, so let the daemon run
-before expecting entries.
+The engine and the migrations take the database from the `DATABASE_URL`
+environment variable; set it to use another database. Processes started this
+way do not read `.env` files: those belong to the Compose setup below.
+
+In `config.dry_run.json`, `dry_run_venue_balances` holds the simulated starting
+balance per venue and `dry_run_capital_epoch` is the moment those balances
+start to count; set the epoch to the time of your first run. The engine trades
+on what the data daemon has collected, so let the daemon run before expecting
+entries.
 
 ### Docker
 

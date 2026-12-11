@@ -153,6 +153,7 @@ def _print_report(report) -> None:  # type: ignore[no-untyped-def]
 @click.option("--debug", is_flag=True)
 @click.pass_context
 def cli(ctx: click.Context, config: str, debug: bool) -> None:
+    """Independent exposure guardian."""
     configure_logging(debug=debug)
     settings = GuardianSettings.from_json(config) if Path(config).exists() else GuardianSettings()
     _load_env_file(f".env.{settings.mode}")
