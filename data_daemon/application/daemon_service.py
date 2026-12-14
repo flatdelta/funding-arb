@@ -5,9 +5,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import signal
-from collections.abc import Iterator
+from collections.abc import Coroutine, Iterator
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import structlog
 
@@ -17,6 +17,11 @@ from data_daemon.application.tick_scheduler import TickScheduler
 
 # What the daemon reports when no collection phase is running.
 IDLE_PHASE = "idle"
+
+# How long a cancelled phase gets to unwind once a stop was requested. The work
+# is network I/O that ends at its next await; this only bounds a coroutine that
+# swallows the cancellation.
+STOP_GRACE_SEC = 5.0
 
 # How long a phase may run before the heartbeat reports it as an overrun.
 #
@@ -85,10 +90,12 @@ class DaemonService:
             check_interval=self._settings.check_interval_sec,
         )
 
-        await self._connect_all()
-
-        # Register OS signal handlers
+        # Before connecting: a stop request during startup has to be heard too.
         self._install_signal_handlers()
+
+        if not await self._unless_stopped(self._connect_all()):
+            await self._shutdown()
+            return
 
         # Liveness is written from here, not from the end of a tick, so a phase
         # that runs for minutes stops reading as a dead process . This task
@@ -98,11 +105,9 @@ class DaemonService:
         # for.
         heartbeat_task = asyncio.create_task(self._heartbeat_loop(), name="daemon_heartbeat")
         try:
-            # Immediate first tick
-            await self._tick()
-
-            # Main loop
-            while not self._stop_event.is_set():
+            # Immediate first tick, then one per interval until a stop is requested.
+            running = await self._unless_stopped(self._tick())
+            while running:
                 try:
                     await asyncio.wait_for(
                         self._stop_event.wait(),
@@ -110,13 +115,34 @@ class DaemonService:
                     )
                     break  # stop_event set
                 except TimeoutError:
-                    await self._tick()
+                    running = await self._unless_stopped(self._tick())
         finally:
             heartbeat_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat_task
 
         await self._shutdown()
+
+    async def _unless_stopped(self, work: Coroutine[Any, Any, None]) -> bool:
+        """Run ``work`` to its end unless a stop is requested first."""
+        task = asyncio.ensure_future(work)
+        stop = asyncio.ensure_future(self._stop_event.wait())
+        try:
+            await asyncio.wait({task, stop}, return_when=asyncio.FIRST_COMPLETED)
+            if task.done():
+                task.result()  # a failure in the work surfaces here, as before
+                return True
+            log.info("daemon_stop_requested", phase=self._phase)
+            return False
+        finally:
+            stop.cancel()
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(
+                        asyncio.gather(task, return_exceptions=True),
+                        timeout=STOP_GRACE_SEC,
+                    )
 
     def request_stop(self) -> None:
         """Signal-safe: can be called multiple times."""

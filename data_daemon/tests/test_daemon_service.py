@@ -303,3 +303,136 @@ class TestPhaseTelemetry:
         await task
 
         assert writer.write_count >= 2, "no tick ran, yet liveness kept being written"
+
+
+class TestStopRequest:
+    """A stop request ends the daemon within seconds whatever it is doing."""
+
+    @staticmethod
+    async def _run_and_stop(daemon: DaemonService, *, after: float = 0.05) -> None:
+        import asyncio
+
+        daemon._install_signal_handlers = lambda: None  # type: ignore[method-assign]
+        task = asyncio.create_task(daemon.run())
+        await asyncio.sleep(after)
+        daemon.request_stop()
+        await asyncio.wait_for(task, timeout=2)
+
+    @pytest.mark.asyncio
+    async def test_the_handlers_go_in_before_the_venues_connect(self) -> None:
+        order: list[str] = []
+
+        class _Recording(FakeConnection):
+            async def connect(self) -> None:
+                order.append("connect")
+
+        daemon = _make_daemon(connections=[_Recording()])
+        daemon._install_signal_handlers = lambda: order.append("signals")  # type: ignore[method-assign]
+        daemon.request_stop()
+
+        await daemon.run()
+
+        assert order[0] == "signals"
+
+    @pytest.mark.asyncio
+    async def test_a_stop_while_connecting_skips_the_tick_and_still_shuts_down(self) -> None:
+        import asyncio
+
+        class _NeverConnects(FakeConnection):
+            async def connect(self) -> None:
+                await asyncio.Event().wait()
+
+        funding = AsyncMock(execute=AsyncMock(return_value=0))
+        conn = _NeverConnects()
+        daemon = _make_daemon(funding_handler=funding, connections=[conn])
+
+        await self._run_and_stop(daemon)
+
+        funding.execute.assert_not_awaited()
+        assert conn.closed, "shutdown ran: the connection was closed"
+
+    @pytest.mark.asyncio
+    async def test_a_stop_during_the_first_tick_cancels_the_phase(self) -> None:
+        import asyncio
+
+        cancelled = False
+
+        async def _hangs() -> int:
+            nonlocal cancelled
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
+            return 0  # pragma: no cover - never reached
+
+        liquidity = AsyncMock(execute=AsyncMock(return_value=0), persist_watchlist=MagicMock())
+        daemon = _make_daemon(funding_handler=AsyncMock(execute=_hangs), liquidity_handler=liquidity)
+
+        await self._run_and_stop(daemon)
+
+        assert cancelled, "the running phase was cancelled, not waited for"
+        assert daemon._phase == IDLE_PHASE
+        liquidity.persist_watchlist.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_stop_during_a_later_tick_cancels_it_too(self) -> None:
+        import asyncio
+
+        calls = 0
+
+        async def _tick() -> None:
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                await asyncio.Event().wait()
+
+        daemon = _make_daemon()
+        daemon._settings = DaemonSettings(
+            check_interval_sec=0.01,  # type: ignore[arg-type]
+            funding_collect_interval_min=15,
+        )
+        daemon._tick = _tick  # type: ignore[method-assign]
+
+        await self._run_and_stop(daemon, after=0.1)
+
+        assert calls == 2, "the first tick finished, the second was interrupted"
+
+    @pytest.mark.asyncio
+    async def test_a_stop_between_ticks_ends_the_wait(self) -> None:
+        daemon = _make_daemon()
+
+        await self._run_and_stop(daemon)
+
+        assert daemon._tick_count == 1
+
+    @pytest.mark.asyncio
+    async def test_work_that_swallows_the_cancellation_is_left_behind(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import asyncio
+
+        from data_daemon.application import daemon_service
+
+        monkeypatch.setattr(daemon_service, "STOP_GRACE_SEC", 0.05)
+
+        async def _stubborn() -> None:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                await asyncio.sleep(30)
+
+        daemon = _make_daemon()
+        daemon.request_stop()
+
+        finished = await asyncio.wait_for(daemon._unless_stopped(_stubborn()), timeout=2)
+
+        assert finished is False
+
+    @pytest.mark.asyncio
+    async def test_a_failure_in_the_work_still_surfaces(self) -> None:
+        async def _fails() -> None:
+            raise RuntimeError("venue down")
+
+        daemon = _make_daemon()
+
+        with pytest.raises(RuntimeError, match="venue down"):
+            await daemon._unless_stopped(_fails())

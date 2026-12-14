@@ -16,6 +16,7 @@ import structlog
 from bot.application.ports.clock import Clock
 from bot.domain.value_objects.symbol import Exchange, Symbol
 from bot.infrastructure.exchanges.profiles import try_profile_for
+from shared.ccxt_attribution import apply_attribution_switch
 
 
 logger = structlog.get_logger()
@@ -273,6 +274,7 @@ class ExchangeApiIntervalProvider:
 
         try:
             ex = cls(config)
+            apply_attribution_switch(ex)
             await ex.load_markets()
             self._exchanges[name] = ex
             logger.info("interval_exchange_initialized", exchange=name)

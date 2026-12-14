@@ -44,6 +44,7 @@ from data_daemon.infrastructure.exchanges.cex_book_streams_gzip import (
 from data_daemon.infrastructure.exchanges.contract_units import contract_size as _contract_size
 from data_daemon.infrastructure.exchanges.open_interest_sweep import OpenInterestSweep
 from data_daemon.infrastructure.exchanges.socket_depth import SocketDepthMixin
+from shared.ccxt_attribution import apply_attribution_switch
 from shared.funding_cadence import current_interval
 
 
@@ -166,6 +167,7 @@ class CcxtCexSource(
         self._configure(config)
 
         self._exchange = klass(config)
+        apply_attribution_switch(self._exchange)
         await self._exchange.load_markets()
         n = sum(1 for m in self._exchange.markets.values() if m.get("swap") and m.get("linear"))
         self._log.info("cex_connected", markets=n)

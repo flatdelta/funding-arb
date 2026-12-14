@@ -351,3 +351,31 @@ class TestListedVersusTradable:
 
         assert checker.is_tradable(Symbol("BTCUSDT"), Exchange("binance")) is True
         assert checker.is_listed(Symbol("BTCUSDT"), Exchange("binance")) is True
+
+
+class TestUnloadedVenueIsReportedOnce:
+    """The scanner asks about every pair on every tick."""
+
+    def test_one_warning_however_many_symbols_are_asked(self):
+        from structlog.testing import capture_logs
+
+        checker = CcxtTradabilityChecker()
+        with capture_logs() as logs:
+            answers = [checker.is_listed(Symbol(f"COIN{i}USDT"), Exchange("edgex")) for i in range(50)]
+
+        assert answers == [False] * 50, "still fail-closed for every symbol"
+        reported = [entry for entry in logs if entry["event"] == "tradability_exchange_not_loaded"]
+        assert len(reported) == 1
+        assert reported[0]["exchange"] == "edgex"
+        assert reported[0]["first_symbol"] == "COIN0USDT"
+
+    def test_each_unloaded_venue_is_reported(self):
+        from structlog.testing import capture_logs
+
+        checker = CcxtTradabilityChecker()
+        with capture_logs() as logs:
+            for venue in ("edgex", "gate", "edgex", "gate"):
+                checker.is_listed(Symbol("BTCUSDT"), Exchange(venue))
+
+        reported = [entry["exchange"] for entry in logs if entry["event"] == "tradability_exchange_not_loaded"]
+        assert reported == ["edgex", "gate"]

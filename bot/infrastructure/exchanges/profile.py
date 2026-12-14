@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+from shared.ccxt_attribution import apply_attribution_switch
 from shared.venues import descriptor_for
 
 
@@ -516,6 +517,7 @@ class BaseExchangeBehaviour:
         import ccxt.async_support as ccxt_async_mod
 
         client: object = getattr(ccxt_async_mod, ccxt_id)({"enableRateLimit": True})
+        apply_attribution_switch(client)
         return client
 
     async def bootstrap_symbol_filters(

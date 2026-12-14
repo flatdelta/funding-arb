@@ -16,6 +16,7 @@ from bot.application.dto.public_trade import PublicTrade
 from bot.domain.value_objects.money import Price, Quantity
 from bot.domain.value_objects.symbol import Exchange, Symbol
 from bot.infrastructure.exchanges.profiles import try_profile_for as _try_profile
+from shared.ccxt_attribution import apply_attribution_switch
 
 
 logger = structlog.get_logger()
@@ -81,6 +82,7 @@ class CcxtPublicQuoteSource:
         if cls is None:
             raise RuntimeError(f"CCXT has no exchange '{ccxt_id}'")
         self._client = cls({"enableRateLimit": True})
+        apply_attribution_switch(self._client)
 
     async def get_quote(self, symbol: Symbol) -> MarketQuote:
         await self._ensure_client()

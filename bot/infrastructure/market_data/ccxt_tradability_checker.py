@@ -49,6 +49,7 @@ class CcxtTradabilityChecker:
         self._clients: dict[str, Any] = {}
         self._last_refresh: dict[str, datetime] = {}
         self._refresh_interval = refresh_interval
+        self._reported_unloaded: set[str] = set()
 
     async def load(self, exchange: Exchange, ccxt_client: Any) -> None:
         """Load markets from a CCXT client. Call once per exchange at startup."""
@@ -74,12 +75,18 @@ class CcxtTradabilityChecker:
         exch_name = str(exchange).lower()
 
         if exch_name not in self._loaded_exchanges:
-            logger.warning(
-                "tradability_exchange_not_loaded",
-                symbol=str(symbol),
-                exchange=exch_name,
-                reason="markets never loaded; returning False (fail-closed)",
-            )
+            # Once per venue, not once per question: the scanner asks about
+            # every pair on every tick, and one venue that failed to load
+            # floods the log. Each failed load attempt is logged on its own as
+            # tradability_load_markets_failed.
+            if exch_name not in self._reported_unloaded:
+                self._reported_unloaded.add(exch_name)
+                logger.warning(
+                    "tradability_exchange_not_loaded",
+                    exchange=exch_name,
+                    first_symbol=str(symbol),
+                    reason="markets never loaded; every symbol on this venue is refused (fail-closed)",
+                )
             return False
 
         candidates = _to_ccxt_symbol(str(symbol))

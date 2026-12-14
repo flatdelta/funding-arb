@@ -1,0 +1,91 @@
+# One-command dry-run: PostgreSQL, the data daemon and the dry-run engine on
+# the example config. No credentials, no .env file, no host ports.
+#
+#   docker compose -f deployment/docker-compose.quickstart.yml up --build
+#
+# It has its own project name and named volumes, so it does not touch a
+# deployment started from docker-compose.yml. Remove it with
+#
+#   docker compose -f deployment/docker-compose.quickstart.yml down -v
+name: funding-arb-quickstart
+
+x-app: &app
+  image: funding-arb:quickstart
+  build:
+    context: ..
+    dockerfile: deployment/Dockerfile
+    args:
+      GIT_REVISION: ${GIT_REVISION:-quickstart}
+  init: true
+  environment:
+    TZ: UTC
+    PYTHONUNBUFFERED: "1"
+    DATABASE_URL: postgresql+psycopg://funding_bot:funding_bot@postgres:5432/funding_bot  # pragma: allowlist secret
+  networks:
+    - quickstart
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: funding_bot
+      POSTGRES_PASSWORD: funding_bot  # pragma: allowlist secret
+      POSTGRES_DB: funding_bot
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U funding_bot -d funding_bot"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - quickstart
+
+  # Runs once: the routes table for the simulated treasury, then the schema.
+  setup:
+    <<: *app
+    command:
+      - sh
+      - -c
+      - python -m scripts.build_dry_run_routes && alembic upgrade head
+    volumes:
+      - market-data:/app/data_ccxt
+      - ../scripts:/app/scripts:ro
+      - ../examples/config.dry_run.example.json:/app/config.dry_run.json:ro
+      - ../config_treasury_routes.json:/app/config_treasury_routes.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Collects funding rates, prices and order-book depth from public endpoints.
+  daemon:
+    <<: *app
+    command: ["python", "-m", "data_daemon", "--config", "config_daemon.json"]
+    volumes:
+      - market-data:/app/data_ccxt
+      - ../config_daemon.json:/app/config_daemon.json:ro
+    stop_grace_period: 30s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  # The engine in dry-run: public quotes, simulated fills, simulated balances.
+  engine:
+    <<: *app
+    command: ["python", "-m", "bot", "run", "config.dry_run.json"]
+    volumes:
+      - market-data:/app/data_ccxt
+      - ../examples/config.dry_run.example.json:/app/config.dry_run.json:ro
+      - ../config_treasury_routes.json:/app/config_treasury_routes.json:ro
+      - ../config_treasury.json:/app/config_treasury.json:ro
+    stop_grace_period: 30s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+volumes:
+  database:
+  market-data:
+
+networks:
+  quickstart:

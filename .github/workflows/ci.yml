@@ -58,3 +58,65 @@ jobs:
         run: >-
           docker run --rm funding-arb:ci
           python -c "import api, backtester, bot, data_daemon, guardian, shared, treasury"
+
+  # The README quickstart, from a clean checkout, with no credentials.
+  quickstart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      COMPOSE_FILE: deployment/docker-compose.quickstart.yml
+      GIT_REVISION: ${{ github.sha }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the stack
+        run: docker compose up --build --detach
+
+      - name: The setup step finished
+        run: test "$(docker compose ps --all --format '{{.ExitCode}}' setup)" = 0
+
+      # Venues refuse some networks, hosted runners included. Three venues
+      # with a sample show that the daemon collects and the command reads it.
+      - name: The daemon has collected funding from several venues
+        run: |
+          for attempt in $(seq 1 40); do
+            report="$(docker compose exec -T daemon python -m data_daemon --config config_daemon.json coverage || true)"
+            venues="$(printf '%s\n' "$report" | sed -n 's/^\([0-9][0-9]*\) venues,.*/\1/p')"
+            if [ "${venues:-0}" -ge 3 ]; then
+              printf '%s\n' "$report"
+              exit 0
+            fi
+            sleep 15
+          done
+          printf 'attempt %s: %s\n' "$attempt" "$report"
+          exit 1
+
+      - name: The engine came up on the example config
+        run: |
+          for attempt in $(seq 1 40); do
+            if docker compose logs --no-color engine | grep -q background_loops_started; then
+              test "$(docker compose ps --format '{{.State}}' engine)" = running
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1
+
+      - name: A stop request ends the daemon within seconds
+        run: |
+          started=$(date +%s)
+          docker compose stop daemon
+          elapsed=$(( $(date +%s) - started ))
+          echo "stopped in ${elapsed}s"
+          test "$elapsed" -lt 20
+          test "$(docker compose ps --all --format '{{.ExitCode}}' daemon)" = 0
+
+      - name: Logs
+        if: always()
+        run: docker compose logs --no-color --tail 60
+
+      - name: Remove the stack
+        if: always()
+        run: docker compose down --volumes

@@ -9,6 +9,7 @@ import ccxt.async_support as ccxt_async
 
 from bot.application.trading_mode import TradingMode
 from bot.domain.value_objects.symbol import Exchange
+from shared.ccxt_attribution import apply_attribution_switch
 
 
 if TYPE_CHECKING:
@@ -116,6 +117,7 @@ def build_ccxt_client(
         )
 
     client = client_class(config)
+    apply_attribution_switch(client, env)
     if mode is TradingMode.TESTNET:
         _configure_testnet(profile, client)
     return client

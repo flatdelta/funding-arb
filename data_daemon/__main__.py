@@ -1,4 +1,4 @@
-"""Entry point: ``python -m data_daemon [run|healthcheck|stats]``"""
+"""Entry point: ``python -m data_daemon [run|healthcheck|stats|coverage]``"""
 
 from __future__ import annotations
 
@@ -88,6 +88,26 @@ def stats(ctx: click.Context) -> None:
         records = int(info.get("records", 0))
         size = info.get("size_mb", 0)
         click.echo(f"{name}: {records:,} records, {size:.1f} MB")
+
+
+@cli.command()
+@click.option("--hours", default=1.0, show_default=True, help="How far back to look.")
+@click.pass_context
+def coverage(ctx: click.Context, hours: float) -> None:
+    """Show the markets collected per venue."""
+    settings = _load_settings(ctx.obj["config"])
+
+    from datetime import UTC, datetime, timedelta
+
+    from data_daemon.application.queries import GetCoverageQuery
+    from data_daemon.infrastructure.persistence.parquet_funding_rate_reader import ParquetFundingRateReader
+
+    since = datetime.now(UTC) - timedelta(hours=hours)
+    result = GetCoverageQuery(ParquetFundingRateReader(settings.funding_rates_path)).execute(since)
+    if not result.markets_by_venue:
+        click.echo(f"No funding samples in the last {hours:g} h. The first collection cycle takes a few minutes.")
+        return
+    click.echo(result.render())
 
 
 def _load_settings(config_path: str) -> DaemonSettings:
