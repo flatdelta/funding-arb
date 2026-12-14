@@ -296,6 +296,13 @@ The gate is ruff, mypy in strict mode, codespell, detect-secrets, Dockerfile
 and Compose linting and pytest with the coverage floor. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Questions and bugs
+
+Ask questions and propose ideas in
+[Discussions](https://github.com/flatdelta/funding-arb/discussions). Report
+bugs in [issues](https://github.com/flatdelta/funding-arb/issues) and security
+problems as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
 Copyright (C) 2026 the flatdelta authors.
