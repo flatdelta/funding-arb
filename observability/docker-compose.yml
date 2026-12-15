@@ -23,10 +23,10 @@ volumes:
 
 services:
   victoria-metrics:
-    image: victoriametrics/victoria-metrics:v1.155.0
+    image: victoriametrics/victoria-metrics:v1.158.0
     command:
       - -storageDataPath=/storage
-      - -retentionPeriod=12  # months; disk is plentiful (559G free)
+      - -retentionPeriod=12  # months; lower it on a small disk
       - -promscrape.config=/etc/scrape.yml
     volumes:
       - vm_data:/storage
@@ -46,7 +46,7 @@ services:
         max-file: "3"
 
   victoria-logs:
-    image: victoriametrics/victoria-logs:v1.53.0
+    image: victoriametrics/victoria-logs:v1.56.0
     command:
       - -storageDataPath=/vlogs
       - -retentionPeriod=8w
@@ -63,7 +63,7 @@ services:
     logging: *logging
 
   alloy:
-    image: grafana/alloy:v1.21.3
+    image: grafana/alloy:v1.23.0
     command:
       - run
       - /etc/alloy/config.alloy
@@ -90,7 +90,7 @@ services:
     logging: *logging
 
   grafana:
-    image: grafana/grafana:13.3.0
+    image: grafana/grafana:13.4.0
     environment:
       - TZ=UTC
       - GF_SECURITY_ADMIN_USER=admin
@@ -133,7 +133,7 @@ services:
     logging: *logging
 
   node-exporter:
-    image: prom/node-exporter:v1.12.1
+    image: prom/node-exporter:v1.13.1
     command:
       - --path.rootfs=/host
     volumes:
@@ -146,7 +146,7 @@ services:
     logging: *logging
 
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.60.6
+    image: ghcr.io/google/cadvisor:v0.61.1
     command:
       - --docker_only=true
       - --housekeeping_interval=30s
@@ -172,7 +172,7 @@ services:
     logging: *logging
 
   sql-exporter-live:
-    image: burningalchemist/sql_exporter:0.24.13
+    image: burningalchemist/sql_exporter:0.25.0
     profiles: [business]
     command:
       - --config.file=/etc/sql_exporter/sql_exporter.yml
@@ -190,7 +190,7 @@ services:
     logging: *logging
 
   sql-exporter-dry:
-    image: burningalchemist/sql_exporter:0.24.13
+    image: burningalchemist/sql_exporter:0.25.0
     profiles: [business]
     command:
       - --config.file=/etc/sql_exporter/sql_exporter.yml
