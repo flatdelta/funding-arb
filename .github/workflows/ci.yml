@@ -104,6 +104,13 @@ jobs:
           done
           exit 1
 
+      - name: The dashboard serves the dry-run book
+        run: |
+          get() { curl --fail --silent --show-error "http://127.0.0.1:8765$1"; }
+          get /book.html | grep -q '<title>Dry-run book</title>'
+          get /api/v1/bots/dry_run/capital | jq --exit-status '.start_usd != null'
+          get /api/v1/bots/dry_run/positions/open | jq --exit-status '.items'
+
       - name: The engine came up on the example config
         run: |
           for attempt in $(seq 1 40); do

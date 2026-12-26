@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117">
+<title>Dry-run book</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="book.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#book">Skip to the book</a>
+
+<header>
+  <div class="top">
+    <p class="brand" translate="no"><img src="mark.svg" alt="" width="28" height="20">funding-arb</p>
+    <nav aria-label="Pages"><a href="./">Spreads</a> <a href="book.html" aria-current="page">Dry-run book</a></nav>
+  </div>
+  <h1>Dry-run book</h1>
+  <p class="notice"><strong>Simulated.</strong> Prices and funding rates come from the exchanges. Fills, balances and transfers are computed here, and no order is sent.</p>
+  <div class="status"><span id="status" role="status">Reading the book…</span> <span id="freshness"></span></div>
+</header>
+
+<main>
+  <div id="message" class="message" hidden>
+    <h2 id="message-title"></h2>
+    <p id="message-text"></p>
+    <button type="button" id="message-action" hidden></button>
+  </div>
+
+  <div id="book" tabindex="-1" hidden>
+    <section id="result" aria-labelledby="result-title">
+      <h2 id="result-title">Result</h2>
+      <p id="result-lead" class="lead"></p>
+      <table class="statement">
+        <thead><tr><td></td><th scope="col" class="num">USD</th><th scope="col" class="num">% of the start</th></tr></thead>
+        <tbody id="booked"></tbody>
+        <tbody id="unbooked"></tbody>
+      </table>
+    </section>
+
+    <section aria-labelledby="open-title">
+      <h2 id="open-title">Open positions</h2>
+      <p id="open-empty" class="empty" hidden>Nothing is open. Before its first position the engine waits for enough rate history: <a href="./">the spreads page</a> shows how much is collected.</p>
+      <div id="open" class="ledger" hidden>
+        <table role="table" aria-labelledby="open-title">
+          <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader" class="coin" data-hint="about-coin"><button type="button"><span>Coin</span></button></th>
+          <th scope="col" role="columnheader" class="leg" data-hint="about-long"><button type="button"><span>Long on</span><small>entry and price now</small></button></th>
+          <th scope="col" role="columnheader" class="leg" data-hint="about-short"><button type="button"><span>Short on</span><small>entry and price now</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-held"><button type="button"><span>Held</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-price"><button type="button"><span>Price move</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-funding"><button type="button"><span>Funding</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-fees"><button type="button"><span>Fees</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-result"><button type="button"><span>Result</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-next"><button type="button"><span>Next funding</span><small>your time</small></button></th>
+          </tr></thead>
+          <tbody id="open-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="closed-title">
+      <h2 id="closed-title">Closed positions</h2>
+      <p id="closed-empty" class="empty" hidden>Nothing has closed yet.</p>
+      <div id="closed" class="ledger" hidden>
+        <table role="table" aria-labelledby="closed-title">
+          <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader" class="coin" data-hint="about-coin"><button type="button"><span>Coin</span></button></th>
+          <th scope="col" role="columnheader" class="leg" data-hint="about-long"><button type="button"><span>Long on</span><small>entry and exit</small></button></th>
+          <th scope="col" role="columnheader" class="leg" data-hint="about-short"><button type="button"><span>Short on</span><small>entry and exit</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-held"><button type="button"><span>Held</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-price"><button type="button"><span>Price move</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-funding"><button type="button"><span>Funding</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-fees"><button type="button"><span>Fees</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-result"><button type="button"><span>Result</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="why" data-hint="about-why"><button type="button"><span>Closed because</span></button></th>
+          </tr></thead>
+          <tbody id="closed-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+      <button type="button" id="more" class="more" hidden></button>
+    </section>
+
+    <section id="capital" aria-labelledby="venues-title">
+      <h2 id="venues-title">Capital by venue</h2>
+      <div class="ledger">
+        <table role="table" aria-labelledby="venues-title">
+          <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader" class="coin" data-hint="about-venue"><button type="button"><span>Venue</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-start"><button type="button"><span>At the start</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-booked"><button type="button"><span>Booked here</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-transfers"><button type="button"><span>Transfers</span><small>in less out, USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-now"><button type="button"><span>Now</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-margin"><button type="button"><span>In positions</span><small>USD</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-free"><button type="button"><span>Free</span><small>USD</small></button></th>
+          </tr></thead>
+          <tbody id="venue-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+      <p id="venues-idle" class="empty"></p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <h2>How to read this</h2>
+  <!-- The column headers show these same texts as hints; see addHints in common.js. -->
+  <dl>
+    <div><dt>Coin</dt><dd id="about-coin">The ticker, and when the position was opened or closed, in your time.</dd></div>
+    <div><dt>Long on</dt><dd id="about-long">The venue of the long leg, with the price it was opened at and the latest one. Both legs have the same size.</dd></div>
+    <div><dt>Short on</dt><dd id="about-short">The venue of the short leg, with the price it was opened at and the latest one.</dd></div>
+    <div><dt>Held</dt><dd id="about-held">Time from the open to the close, or to now.</dd></div>
+    <div><dt>Price move</dt><dd id="about-price">What the two legs gained and lost on price, added up. The legs offset each other, so what is left is the change in the price gap between the venues.</dd></div>
+    <div><dt>Funding</dt><dd id="about-funding">Funding both legs received, less what they paid.</dd></div>
+    <div><dt>Fees</dt><dd id="about-fees">Taker fees of the orders so far. An open position has not paid for its close yet.</dd></div>
+    <div><dt>Result</dt><dd id="about-result">Price move plus funding less fees. The small figure is its share of the capital the book started with.</dd></div>
+    <div><dt>Next funding</dt><dd id="about-next">When the next payment is due on either leg.</dd></div>
+    <div><dt>Closed because</dt><dd id="about-why">The rule that closed it. A safety exit means margin ran low, the loss passed its limit, or funding paid the wrong way for too long. A funding stop means the payments of the last hours added up to a loss.</dd></div>
+    <div><dt>Venue</dt><dd id="about-venue">Capital is kept per venue, as it would be on real accounts. Money on one venue cannot open a leg on another.</dd></div>
+    <div><dt>At the start</dt><dd id="about-start">The balance set for the venue in the engine's config.</dd></div>
+    <div><dt>Booked here</dt><dd id="about-booked">Price result of the legs closed on this venue, funding of all its legs, less fees. One leg usually loses what the other gains, so read the total, not one venue.</dd></div>
+    <div><dt>Transfers</dt><dd id="about-transfers">Simulated transfers into the venue less those out of it. The network and withdrawal fees are in the result above.</dd></div>
+    <div><dt>Now</dt><dd id="about-now">The start, what was booked and the transfers, added up. The price move of open positions is not in it.</dd></div>
+    <div><dt>In positions</dt><dd id="about-margin">Margin held by the open legs.</dd></div>
+    <div><dt>Free</dt><dd id="about-free">What is left for new positions. A new leg needs this on its own venue.</dd></div>
+  </dl>
+</footer>
+</body>
+</html>

@@ -24,6 +24,7 @@ from bot.application.services.simulated_venue_capital import SimulatedVenueCapit
 from bot.domain.value_objects.money import Money, Quantity
 from bot.domain.value_objects.side import Side
 from bot.domain.value_objects.symbol import Exchange, Symbol
+from shared.simulated_orders import SIMULATED_ORDER_ID_PREFIX
 
 
 class QuoteSource(Protocol):
@@ -109,7 +110,7 @@ class DryRunExchangeGateway:
         fee_amount = notional * fee_rate.fraction
 
         now = datetime.now(tz=UTC)
-        exchange_order_id = f"dry-{self._exchange.name}-{self._order_counter}"
+        exchange_order_id = f"{SIMULATED_ORDER_ID_PREFIX}{self._exchange.name}-{self._order_counter}"
         # When caller supplied a client_order_id, honour it; otherwise echo the
         # exchange id as the correlation handle so later fetch_order calls with
         # either id can still resolve.
@@ -147,7 +148,7 @@ class DryRunExchangeGateway:
         Registered like any other order so a later fetch_order sees the same terminal state.
         """
         now = datetime.now(tz=UTC)
-        exchange_order_id = f"dry-{self._exchange.name}-{self._order_counter}"
+        exchange_order_id = f"{SIMULATED_ORDER_ID_PREFIX}{self._exchange.name}-{self._order_counter}"
         client_order_id = request.client_order_id or exchange_order_id
         snapshot = OrderSnapshot(
             client_order_id=client_order_id,

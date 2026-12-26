@@ -175,6 +175,10 @@ class OpenPositionItem(ApiResponseBase):
             "either leg."
         ),
     )
+    unrealized_pnl_usd: float | None = Field(
+        default=None,
+        description="basis_pnl_usd + funding_received_usd - total_fees_usd. Null when basis_pnl_usd is.",
+    )
     basis_bps: float | None = Field(
         default=None,
         description="(long_ref - short_ref) / mid * 10_000. Null when refs missing.",
@@ -274,6 +278,7 @@ class OpenPositionItem(ApiResponseBase):
             funding_received_usd=v.funding_received_usd,
             total_fees_usd=v.total_fees_usd,
             basis_pnl_usd=v.basis_pnl_usd,
+            unrealized_pnl_usd=v.unrealized_pnl_usd,
             basis_bps=v.basis_bps,
             long_maker_capture_pct=v.long_maker_capture_pct,
             short_maker_capture_pct=v.short_maker_capture_pct,
@@ -301,12 +306,22 @@ class OpenPositionsResponse(ApiResponseBase):
             "is missing from the bot's config."
         ),
     )
+    open_price_pnl_usd: float = Field(
+        default=0.0,
+        description="Sum of basis_pnl_usd over the positions that have one. Booked when they close, not before.",
+    )
+    unpriced: int = Field(
+        default=0,
+        description="Positions left out of open_price_pnl_usd because a leg has no current price.",
+    )
 
     @classmethod
     def from_aggregate(cls, agg: OpenPositionsAggregate) -> OpenPositionsResponse:
         return cls(
             items=[OpenPositionItem.from_view(v) for v in agg.items],
             total=len(agg.items),
+            open_price_pnl_usd=agg.open_price_pnl_usd,
+            unpriced=agg.unpriced,
             equity_usd=agg.equity_usd,
         )
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel
 
@@ -36,6 +37,13 @@ class CapitalResponse(BaseModel):
     """`epoch` is the moment the seeds describe; everything since is the bot's own doing."""
 
     epoch: datetime
+    start_usd: str
+    price_usd: str
+    funding_usd: str
+    fees_usd: str
+    transfer_cost_usd: str
+    result_usd: str
+    in_transit_usd: str
     total_equity_usd: str
     total_used_margin_usd: str
     venues: list[VenueCapitalItem]
@@ -44,6 +52,13 @@ class CapitalResponse(BaseModel):
     def from_summary(cls, summary: CapitalSummary) -> CapitalResponse:
         return cls(
             epoch=summary.epoch,
+            start_usd=money(summary.start),
+            price_usd=money(sum((v.price for v in summary.venues), Decimal(0))),
+            funding_usd=money(sum((v.funding for v in summary.venues), Decimal(0))),
+            fees_usd=money(sum((v.fees for v in summary.venues), Decimal(0))),
+            transfer_cost_usd=money(summary.transfer_cost),
+            result_usd=money(summary.result),
+            in_transit_usd=money(summary.in_transit),
             total_equity_usd=money(summary.total_equity),
             total_used_margin_usd=money(summary.total_used),
             venues=[VenueCapitalItem.from_view(v) for v in summary.venues],

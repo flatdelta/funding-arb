@@ -1,6 +1,7 @@
 # One-command dry-run: PostgreSQL, the data daemon, the dry-run engine on the
-# example config and a local page with the funding spreads. No credentials and
-# no .env file. The one published port is the page's, on 127.0.0.1 only.
+# example config and a local dashboard: funding spreads and the simulated book.
+# No credentials and no .env file. The one published port is the dashboard's, on
+# 127.0.0.1 only.
 #
 #   docker compose -f deployment/docker-compose.quickstart.yml up --build
 #
@@ -84,14 +85,16 @@ services:
       setup:
         condition: service_completed_successfully
 
-  # Funding spreads across venues: http://127.0.0.1:8765. It reads the market
-  # data and nothing else, and has no token, so keep the port on 127.0.0.1.
+  # Funding spreads and the dry-run book: http://127.0.0.1:8765. It has no
+  # token, so keep the port on 127.0.0.1. The book is served only while every
+  # order in the database is a simulated one.
   dashboard:
     <<: *app
     command: ["python", "-m", "api.dashboard"]
     environment:
       TZ: UTC
       PYTHONUNBUFFERED: "1"
+      DATABASE_URL: postgresql+psycopg://funding_bot:funding_bot@postgres:5432/funding_bot  # pragma: allowlist secret
       FUNDING_API_HOST: 0.0.0.0  # inside the container
       FUNDING_API_ENGINE_CONFIG_PATH: /app/config.dry_run.json
     ports:

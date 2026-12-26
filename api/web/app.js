@@ -1,17 +1,13 @@
-'use strict';
-
 // Everything shown here is computed by GET /api/v1/funding/spreads. This file
-// filters by name, sorts, and draws. Text from the API goes in as textContent.
+// filters by name, sorts, and draws.
+
+import {
+  $, absent, addHints, ago, coinName, count, make, orAbsent, percent, price, say, showMessage, time, venueName,
+} from './common.js';
 
 const PAGE = 100;
 const REFRESH_MS = 60_000;
 const RETRY_MS = 10_000;
-const NAMES = {
-  apex: 'ApeX', bingx: 'BingX', coinw: 'CoinW', dydx: 'dYdX', edgex: 'edgeX',
-  htx: 'HTX', kucoin: 'KuCoin', mexc: 'MEXC', okx: 'OKX',
-};
-
-const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const state = {
   report: null,
@@ -27,50 +23,12 @@ const state = {
   timer: 0,
 };
 
-const venueName = (id) => NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
-const coinName = (symbol) => symbol.replace(/USDT$/, '') || symbol;
-const count = new Intl.NumberFormat('en');
-const time = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-
-/** A signed number with a real minus sign. */
-function number(value, digits) {
-  const text = Math.abs(value).toFixed(digits);
-  return value < 0 && Number(text) !== 0 ? `−${text}` : text;
-}
-const percent = (fraction, digits = 4) => number(fraction * 100, digits);
-
-function price(value) {
-  return new Intl.NumberFormat('en', { maximumSignificantDigits: 6 }).format(value);
-}
-
 /** Known fees and no payback means the average spread pays nothing. */
 function payback(item) {
   const value = item.hours_to_cover_fees;
   if (value === null) return absent(item.round_trip_fee === null ? 'fee unknown' : 'never');
   if (value > 999) return '>999';
   return value < 10 ? value.toFixed(1) : String(Math.round(value));
-}
-
-function ago(date) {
-  const minutes = Math.max(0, Math.round((Date.now() - date) / 60_000));
-  if (minutes < 1) return 'just now';
-  return minutes < 90 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
-}
-
-function make(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-/** A value that is not there, said in words: a dash reads as a zero. */
-const absent = (words) => make('span', 'absent', words);
-const orAbsent = (value, words, show) => (value === null ? absent(words) : show(value));
-
-/** Set only what changed, so that a screen reader is not told the same twice. */
-function say(id, text) {
-  if ($(id).textContent !== text) $(id).textContent = text;
 }
 
 // -- Drawing ------------------------------------------------------------
@@ -260,18 +218,6 @@ function drawVenuePicker() {
     state.venues === null ? `all ${state.known.length}` : `${state.venues.length} of ${state.known.length}`;
 }
 
-/** Say what is wrong and what to do about it, in place of the table. */
-function showMessage(title, text, action) {
-  $('message').hidden = false;
-  $('message-title').textContent = title;
-  $('message-text').textContent = text;
-  $('message-action').hidden = !action;
-  if (action) {
-    $('message-action').textContent = action.label;
-    $('message-action').onclick = action.run;
-  }
-}
-
 function draw() {
   const { report } = state;
   $('message').hidden = true;
@@ -351,26 +297,6 @@ async function load() {
     }
   }
   state.timer = setTimeout(load, delay);
-}
-
-// -- Hints --------------------------------------------------------------
-
-/** Each column header gets the text of its entry in "How to read this". */
-function addHints() {
-  for (const th of document.querySelectorAll('th[data-hint]')) {
-    const about = $(th.dataset.hint);
-    const hint = make('div', 'hint');
-    hint.append(...about.cloneNode(true).childNodes);
-    // The entry itself describes the header; the copy is for the eye only.
-    hint.setAttribute('aria-hidden', 'true');
-    th.querySelector('button').setAttribute('aria-describedby', about.id);
-    th.append(hint);
-    for (const event of ['pointerenter', 'focusin']) th.addEventListener(event, () => th.classList.remove('dismissed'));
-  }
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    for (const th of document.querySelectorAll('th[data-hint]')) th.classList.add('dismissed');
-  });
 }
 
 // -- Controls -----------------------------------------------------------

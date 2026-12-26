@@ -8,13 +8,16 @@
 <title>Funding spreads</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<script src="app.js" type="module"></script>
 </head>
 <body>
 <a class="skip" href="#spreads">Skip to the table</a>
 
 <header>
-  <p class="brand" translate="no"><img src="mark.svg" alt="" width="28" height="20">funding-arb</p>
+  <div class="top">
+    <p class="brand" translate="no"><img src="mark.svg" alt="" width="28" height="20">funding-arb</p>
+    <nav aria-label="Pages"><a href="./" aria-current="page">Spreads</a> <a href="book.html">Dry-run book</a></nav>
+  </div>
   <h1>Funding spreads</h1>
   <p class="lead">For every coin listed on two or more venues: long where funding is lowest, short where it is highest.</p>
   <div class="status"><span id="status" role="status">Reading the collected rates…</span> <span id="freshness"></span></div>

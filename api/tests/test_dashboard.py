@@ -23,6 +23,7 @@ from shared.market_data_schema import FUNDING_RATES_DIRNAME, PRICES_HOURLY_DIRNA
 
 
 _WEB_ROOT = Path(dashboard.__file__).parent / "web"
+_PAGES = [("index.html", "app.js"), ("book.html", "book.js")]
 _RATES = {"okx": -0.0004, "gate": 0.0001, "hyperliquid": 0.0006, "apex": 0.04}
 _PRICES = {"okx": 100.0, "gate": 100.2, "hyperliquid": 100.5, "apex": 50.0}
 
@@ -103,44 +104,56 @@ def test_another_host_name_is_refused(app: FastAPI) -> None:
         assert c.get("/").status_code == 400
 
 
-def test_only_the_spreads_endpoint_is_exposed(client: TestClient) -> None:
+def test_nothing_else_of_the_api_is_exposed(client: TestClient) -> None:
     assert client.get("/api/v1/_alive").status_code == 200
-    for path in ("/api/v1/funding/snapshot", "/api/v1/bots", "/docs", "/openapi.json"):
+    assert client.get("/api/v1/bots").json() == {"modes": []}  # no database was named
+    for path in ("/api/v1/funding/snapshot", "/api/v1/treasury/balances", "/docs", "/openapi.json"):
         assert client.get(path).status_code == 404, path
 
 
-def test_the_page_and_everything_it_loads_are_served(client: TestClient) -> None:
-    page = client.get("/")
+@pytest.mark.parametrize(("path", "script"), [("/", "app.js"), ("/book.html", "book.js")])
+def test_each_page_and_everything_it_loads_are_served(client: TestClient, path: str, script: str) -> None:
+    page = client.get(path)
     assert page.status_code == 200
     assert "default-src 'self'" in page.headers["content-security-policy"]
-    assets = set(re.findall(r'(?:href|src)="([^"#]+)"', page.text))
-    assert assets == {"app.js", "style.css", "mark.svg"}
-    for name in assets:
+    links = set(re.findall(r'(?:href|src)="([^"#]+)"', page.text))
+    assert links == {script, "style.css", "mark.svg", "./", "book.html"}
+    for name in links | {"common.js"}:
         assert client.get(f"/{name}").status_code == 200, name
 
 
-def test_the_page_works_offline_and_under_its_own_policy() -> None:
+def test_the_pages_work_offline_and_under_their_own_policy() -> None:
     """Nothing from another origin, and nothing inline that the policy blocks."""
-    html = (_WEB_ROOT / "index.html").read_text()
-    script = (_WEB_ROOT / "app.js").read_text()
-    for name in ("index.html", "app.js", "style.css"):
-        assert not re.search(r"https?://", (_WEB_ROOT / name).read_text()), name
-    assert not re.search(r"\sstyle=|\son\w+=|<style|<script(?![^>]*\ssrc=)", html)
-    assert "innerHTML" not in script
+    sources = {path.name: path.read_text() for path in _WEB_ROOT.iterdir() if path.suffix != ".svg"}
+    assert set(sources) == {"index.html", "book.html", "app.js", "book.js", "common.js", "style.css"}
+    for name, source in sources.items():
+        assert not re.search(r"https?://", source), name
+        assert "innerHTML" not in source, name
+        if name.endswith(".html"):
+            assert not re.search(r"\sstyle=|\son\w+=|<style|<script(?![^>]*\ssrc=)", source), name
 
 
-def test_every_element_the_script_looks_up_exists() -> None:
-    html = (_WEB_ROOT / "index.html").read_text()
-    wanted = set(re.findall(r"(?:\$|say)\('([\w-]+)'", (_WEB_ROOT / "app.js").read_text()))
+@pytest.mark.parametrize(("page", "script"), _PAGES)
+def test_every_element_a_script_looks_up_exists(page: str, script: str) -> None:
+    source = (_WEB_ROOT / script).read_text() + (_WEB_ROOT / "common.js").read_text()
+    wanted = set(re.findall(r"(?:\$|say)\('([\w-]+)'", source))
     assert wanted
-    assert wanted <= set(re.findall(r'id="([\w-]+)"', html))
+    assert wanted <= set(re.findall(r'id="([\w-]+)"', (_WEB_ROOT / page).read_text()))
 
 
-def test_every_column_header_has_a_hint() -> None:
-    html = (_WEB_ROOT / "index.html").read_text()
-    headers = re.findall(r'<th scope="col"[^>]*>', html)
+@pytest.mark.parametrize(("page", "script"), _PAGES)
+def test_a_script_imports_only_what_the_shared_file_exports(page: str, script: str) -> None:
+    [names] = re.findall(r"import \{(.*?)\} from './common.js'", (_WEB_ROOT / script).read_text(), re.DOTALL)
+    exported = re.findall(r"^export (?:const|function) ([\w$]+)", (_WEB_ROOT / "common.js").read_text(), re.MULTILINE)
+    assert {name.strip() for name in names.split(",") if name.strip()} <= set(exported)
+
+
+@pytest.mark.parametrize(("page", "columns"), [("index.html", 8), ("book.html", 25)])
+def test_every_column_header_has_a_hint(page: str, columns: int) -> None:
+    html = (_WEB_ROOT / page).read_text()
+    headers = re.findall(r'<th scope="col" role="columnheader"[^>]*>', html)
     hints = [re.search(r'data-hint="([\w-]+)"', header) for header in headers]
-    assert len(headers) == 8
+    assert len(headers) == columns
     assert all(hints), headers
     assert {hint[1] for hint in hints if hint} <= set(re.findall(r'<dd id="([\w-]+)"', html))
 
@@ -177,6 +190,7 @@ def test_main_listens_where_the_settings_say(monkeypatch: pytest.MonkeyPatch) ->
     calls: list[dict[str, Any]] = []
     monkeypatch.setenv("FUNDING_API_PORT", "9001")
     monkeypatch.delenv("FUNDING_API_HOST", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr(dashboard.uvicorn, "run", lambda app, **kwargs: calls.append(kwargs))
     monkeypatch.setattr(dashboard, "setup_logging", lambda *, level: None)
     dashboard.main()

@@ -8,7 +8,9 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from api.tests.trading_view.conftest import TEST_MODE, insert_order_with_fill, insert_position
+from api.trading_view.domain.views import OpenPositionsAggregate
 from api.trading_view.infrastructure.positions_reader import PositionsReader
+from api.trading_view.presentation.dtos import OpenPositionsResponse
 
 
 async def test_list_open_returns_only_non_closed_states(
@@ -385,10 +387,16 @@ async def test_basis_pnl_usd_uses_latest_prices(
         short_leg_price="100.0",
         long_leg_quantity="1.0",
         short_leg_quantity="-1.0",
+        funding_received_usd="3",
+        fees_paid_usd="1",
     )
 
     [view] = await reader.list_open(TEST_MODE)
     assert view.basis_pnl_usd == pytest.approx(0.5)
+    response = OpenPositionsResponse.from_aggregate(OpenPositionsAggregate(items=[view], equity_usd=None))
+    assert response.items[0].unrealized_pnl_usd == pytest.approx(2.5)  # with the funding, less the fees
+    assert response.open_price_pnl_usd == pytest.approx(0.5)  # the price move alone
+    assert response.unpriced == 0
     # Current marks exposed for UI; leg PnLs sum to basis_pnl_usd.
     assert view.long_current_price == pytest.approx(102.0)
     assert view.short_current_price == pytest.approx(101.5)
@@ -701,3 +709,8 @@ async def test_one_priced_leg_yields_no_position_total(
     assert view.long_leg_pnl_usd == pytest.approx(-50.4, abs=0.1)
     assert view.short_leg_pnl_usd is None
     assert view.short_current_price is None
+
+    # The book's total leaves the position out and says that it did.
+    response = OpenPositionsResponse.from_aggregate(OpenPositionsAggregate(items=[view], equity_usd=None))
+    assert response.items[0].unrealized_pnl_usd is None
+    assert (response.open_price_pnl_usd, response.unpriced) == (0, 1)

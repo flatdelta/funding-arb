@@ -153,3 +153,65 @@ class TestCapital:
 
         assert Decimal(capital["binance"]["transferred_usd"]) == Decimal("-361.50")
         assert Decimal(capital["kucoin"]["transferred_usd"]) == Decimal(0)
+
+        whole = client.get("/api/v1/bots/dry_run/capital", headers=auth).json()
+        assert Decimal(whole["in_transit_usd"]) == Decimal(360)
+        assert Decimal(whole["transfer_cost_usd"]) == Decimal("1.50")  # the money on its way is not lost
+        assert Decimal(whole["result_usd"]) == Decimal("-1.50")
+
+    @pytest.mark.asyncio
+    async def test_a_transfer_older_than_the_epoch_is_already_in_the_seed(self, client: TestClient, db, auth) -> None:
+        async with db() as session:
+            await session.execute(
+                text(
+                    "INSERT INTO simulated_transfers (id, idempotency_key, source_venue, dest_venue, currency,"
+                    " sent_usd, delivered_usd, hops, state, planned_at, arrives_at)"
+                    " VALUES ('t0', 'before-the-seed', 'binance', 'kucoin', 'USDT', 500, 498, 1, 'settled', :at, :at)"
+                ),
+                {"at": EPOCH - timedelta(hours=3)},
+            )
+            await session.commit()
+
+        capital = client.get("/api/v1/bots/dry_run/capital", headers=auth).json()
+
+        assert Decimal(capital["total_equity_usd"]) == Decimal(5000)
+        assert {Decimal(v["transferred_usd"]) for v in capital["venues"]} == {Decimal(0)}
+
+    @pytest.mark.asyncio
+    async def test_the_result_is_the_sum_of_its_parts(self, client: TestClient, db, auth) -> None:
+        async with db() as session:
+            at = {"at": datetime.now(UTC) - timedelta(hours=1)}
+            await session.execute(
+                text(
+                    "INSERT INTO positions (id, symbol, long_exchange, short_exchange, dex_side_kind, state, opened_at,"
+                    " closed_at, long_leg_exchange, long_leg_quantity, long_leg_price, short_leg_exchange,"
+                    " short_leg_quantity, short_leg_price, long_exit_price, short_exit_price, funding_received_usd,"
+                    " fees_paid_usd, created_at, updated_at)"
+                    " VALUES ('p1', 'ABCUSDT', 'aster', 'binance', 'dex', 'closed', :at, :at, 'aster', 10, 100,"
+                    " 'binance', -10, 100, 103, 101, 7, 2, :at, :at)"
+                ),
+                at,
+            )
+            await session.execute(
+                text(
+                    "INSERT INTO funding_ledger_entries (position_id, exchange, recorded_amount_usd, recorded_at)"
+                    " VALUES ('p1', 'aster', 7, :at)"
+                ),
+                at,
+            )
+            await session.execute(
+                text(
+                    "INSERT INTO orders (id, client_order_id, position_id, leg_role, exchange, symbol, side, order_type,"
+                    " quantity, filled_quantity, state, fees_paid_usd, created_at, updated_at) VALUES ('o1', 'o1', 'p1',"
+                    " 'open_long', 'aster', 'ABCUSDT', 'long', 'market', 10, 10, 'filled', 2, :at, :at)"
+                ),
+                at,
+            )
+            await session.commit()
+
+        capital = client.get("/api/v1/bots/dry_run/capital", headers=auth).json()
+
+        parts = {k: Decimal(capital[f"{k}_usd"]) for k in ("price", "funding", "fees", "transfer_cost", "result")}
+        assert parts == {"price": 20, "funding": 7, "fees": 2, "transfer_cost": 0, "result": 25}
+        assert Decimal(capital["start_usd"]) == Decimal(5000)
+        assert Decimal(capital["total_equity_usd"]) == Decimal(5025)

@@ -37,6 +37,11 @@ h1, h2, p, dl, dd { margin: 0; }
 
 /* Header */
 header { padding-top: 20px; padding-bottom: 16px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 36px; }
+nav { display: flex; gap: 22px; }
+nav a { padding: 9px 0; color: inherit; text-decoration: none; border-bottom: 2px solid transparent; }
+nav a:hover { border-color: var(--line); }
+nav a[aria-current] { font-weight: 700; border-color: var(--long); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
 .brand img { display: block; }
 h1 { margin-top: 18px; font-size: 36px; line-height: 1.08; font-weight: 750; letter-spacing: -0.02em; }
@@ -114,7 +119,7 @@ th:not([data-sort]) > button { cursor: help; }
 .toggle[aria-expanded="true"] small::after { content: " −"; }
 
 .leg { width: 178px; }
-.leg small { display: block; padding-left: 14px; }
+td.leg small { display: block; padding-left: 14px; }
 .venue { display: flex; justify-content: space-between; gap: 10px; }
 .venue-name { white-space: nowrap; }
 .venue-name::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--other); }
@@ -142,7 +147,7 @@ th:not([data-sort]) > button { cursor: help; }
   visibility: hidden; pointer-events: none;
 }
 .hint::before { content: ""; position: absolute; inset: -6px 0 auto; height: 6px; }
-.num > .hint { left: auto; right: 0; }
+.num > .hint, .why > .hint { left: auto; right: 0; }
 th:focus-within:has(:focus-visible) > .hint { visibility: visible; }
 @media (hover: hover) {
   /* A short wait, so that crossing the header does not open them one by one. */
@@ -161,6 +166,34 @@ th.dismissed > .hint { visibility: hidden !important; transition: none !importan
 .venues tbody th { font-weight: 400; }
 .venues tbody .long, .venues tbody .short { font-weight: 700; }
 
+/* The dry-run book */
+.notice { margin-top: 12px; padding: 10px 14px; max-width: 78ch; background: var(--raised); border-left: 3px solid var(--other); text-wrap: pretty; }
+.notice + .status { margin-top: 12px; }
+section { padding-top: 28px; }
+section h2 { font-size: 20px; line-height: 1.2; }
+.empty { margin-top: 8px; color: var(--muted); max-width: 70ch; }
+a { color: inherit; text-underline-offset: 3px; }
+.statement { width: auto; margin-top: 10px; }
+.statement th, .statement td { padding: 5px 0 5px 40px; }
+.statement th:first-child, .statement td:first-child { padding-left: 0; }
+.statement thead th { font-size: 13px; color: var(--muted); font-weight: 400; }
+.statement tbody th { font-weight: 400; }
+.statement .sum > * { border-top: 1px solid var(--other); font-weight: 700; }
+#unbooked th, #unbooked td { padding-top: 10px; }
+.ledger { margin-top: 6px; }
+.ledger table { table-layout: fixed; }
+.ledger th, .ledger td { vertical-align: top; }
+.ledger thead th { position: relative; vertical-align: bottom; font-size: 13px; line-height: 1.3; border-bottom: 1px solid var(--other); }
+.ledger thead button { cursor: help; }
+.ledger tbody tr + tr > * { border-top: 1px solid var(--line); }
+.ledger tbody tr:hover > * { background: var(--raised); }
+.ledger .coin { width: 165px; }
+.ledger .leg { width: 205px; }
+.ledger .name { font-weight: 700; font-size: 16px; overflow-wrap: anywhere; }
+.ledger td small, .ledger tbody th small { display: block; white-space: nowrap; }
+.ledger .result { font-weight: 700; }
+#open th:last-child, #closed th:last-child { width: 130px; } /* the two tables line up */
+
 /* Notes */
 footer { padding-block: 40px 56px; }
 footer h2 { font-size: 20px; }
@@ -176,6 +209,9 @@ dd { color: var(--muted); text-wrap: pretty; }
   /* The coin stays in view while the numbers scroll under it. */
   .table > table > thead th.coin, .row > .coin { position: sticky; left: 0; z-index: 1; background: var(--bg); }
   .table > table > thead th.coin { z-index: 3; }
+  .ledger { overflow-x: auto; }
+  .ledger table { min-width: 1040px; }
+  .ledger .coin { position: sticky !important; left: 0; z-index: 1; background: var(--bg); }
 }
 
 @media (max-width: 700px) {
@@ -204,6 +240,25 @@ dd { color: var(--muted); text-wrap: pretty; }
   .average, .cover, .gap { display: flex; justify-content: space-between; grid-column: 1 / 3; }
   .average::before, .cover::before, .gap::before { content: attr(data-label); color: var(--muted); }
   .venues-row, .venues-row > td { display: block; }
+
+  .ledger { overflow: visible; }
+  .ledger table { min-width: 0; }
+  .ledger table, .ledger tbody { display: block; }
+  .ledger thead { display: none; } /* every cell carries its own label */
+  .ledger tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; padding-block: 14px; }
+  .ledger tbody tr + tr { border-top: 1px solid var(--line); }
+  .ledger tbody tr > * { border: 0 !important; padding: 0; }
+  .ledger tr > .coin, .ledger tr > .leg { width: auto; }
+  .ledger tbody tr:hover > * { background: none; }
+  .ledger .coin { grid-area: 1 / 1; position: static !important; }
+  .ledger .result, .ledger .now { grid-area: 1 / 2; text-align: right; font-size: 18px; font-weight: 700; }
+  .ledger .long, .ledger .leg.short { grid-area: auto; }
+  .ledger td[data-label] { display: flex; justify-content: space-between; gap: 0 10px; }
+  .ledger td[data-label]::before { content: attr(data-label); color: var(--muted); }
+  .ledger td small { white-space: normal; }
+  .ledger .why { grid-column: 1 / 3; }
+  .statement { width: 100%; }
+  .statement th, .statement td { padding-left: 12px; }
   .field, input[type="search"] { flex: 1; }
   h1 { font-size: 30px; }
 }

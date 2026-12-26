@@ -60,6 +60,12 @@ class OpenPositionView:
     long_mark_suspect_reason: str | None = None
     short_mark_suspect_reason: str | None = None
 
+    @property
+    def unrealized_pnl_usd(self) -> float | None:
+        if self.basis_pnl_usd is None:
+            return None
+        return self.basis_pnl_usd + self.funding_received_usd - self.total_fees_usd
+
 
 @dataclass(frozen=True, slots=True)
 class TradeView:
@@ -133,6 +139,15 @@ class OpenPositionsAggregate:
 
     items: list[OpenPositionView]
     equity_usd: float | None
+
+    @property
+    def open_price_pnl_usd(self) -> float:
+        """Price move of the positions that have a current price on both legs."""
+        return sum(p.basis_pnl_usd for p in self.items if p.basis_pnl_usd is not None)
+
+    @property
+    def unpriced(self) -> int:
+        return sum(p.basis_pnl_usd is None for p in self.items)
 
 
 @dataclass(frozen=True, slots=True)
