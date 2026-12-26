@@ -19,19 +19,30 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from api import dashboard
 from api.api_platform.infrastructure.sqlalchemy_session import build_read_only_engine, build_session_factory
 from api.capital_view.presentation.dtos import CapitalResponse, VenueCapitalItem
-from api.system_view.presentation.dtos import BotHealthResponse
+from api.funding_view.presentation.dtos import VenueCoverageItem
+from api.system_view.presentation.dtos import (
+    BotHealthResponse,
+    EntryCandidateItem,
+    EntryScanResponse,
+    GateStateResponse,
+    HeartbeatResponse,
+)
 from api.trading_view.presentation.dtos import (
     CLOSE_REASONS,
+    EntryRejectionItem,
+    EntryRejectionsResponse,
     OpenPositionItem,
     OpenPositionsResponse,
+    PnLSummaryResponse,
     TradeItem,
     TradesResponse,
 )
+from bot.domain.services.entry_validator import RejectionReason
 from shared.simulated_orders import SIMULATED_ORDER_ID_PREFIX
 
 
 _WEB_ROOT = Path(dashboard.__file__).parent / "web"
-_BOOK_PATHS = ("capital", "positions/open", "trades", "health", "config")
+_BOOK_PATHS = ("capital", "positions/open", "trades", "health", "config", "gates", "entry-scan", "entry-rejections")
 _NOW = datetime.now(UTC)
 _CONFIG = {
     "trading_mode": "dry_run",
@@ -155,28 +166,63 @@ def test_a_book_left_out_is_said_in_the_log(monkeypatch: pytest.MonkeyPatch, tmp
 # The page against the API
 
 
-def _script() -> str:
-    return (_WEB_ROOT / "book.js").read_text()
+def _script(name: str) -> str:
+    return (_WEB_ROOT / name).read_text()
 
 
 @pytest.mark.parametrize(
-    ("variable", "model"),
+    ("script", "variable", "model"),
     [
-        ("position", OpenPositionItem),
-        ("trade", TradeItem),
-        ("venue", VenueCapitalItem),
-        ("capital", CapitalResponse),
-        ("health", BotHealthResponse),
-        ("positions", OpenPositionsResponse),
-        ("trades", TradesResponse),
+        ("book.js", "position", OpenPositionItem),
+        ("book.js", "trade", TradeItem),
+        ("book.js", "venue", VenueCapitalItem),
+        ("book.js", "capital", CapitalResponse),
+        ("book.js", "positions", OpenPositionsResponse),
+        ("book.js", "trades", TradesResponse),
+        ("book.js", "totals", PnLSummaryResponse),
+        ("common.js", "health", BotHealthResponse),
+        ("entries.js", "scan", EntryScanResponse),
+        ("entries.js", "candidate", EntryCandidateItem),
+        ("entries.js", "gates", GateStateResponse),
+        ("entries.js", "refused", EntryRejectionsResponse),
+        ("entries.js", "refusal", EntryRejectionItem),
+        ("collector.js", "daemon", HeartbeatResponse),
+        ("collector.js", "coverage", VenueCoverageItem),
     ],
 )
-def test_every_field_the_page_reads_is_in_the_response(variable: str, model: type[BaseModel]) -> None:
-    fields = set(re.findall(rf"\b{variable}\.([a-z_]+)\b(?!\()", _script()))
+def test_every_field_the_page_reads_is_in_the_response(script: str, variable: str, model: type[BaseModel]) -> None:
+    fields = set(re.findall(rf"\b{variable}\??\.([a-z_0-9]+)\b(?!\()", _script(script)))
     assert fields
     assert fields <= set(model.model_fields)
 
 
+def _words(script: str, table: str) -> set[str]:
+    """The keys of an object literal that turns the engine's codes into words."""
+    [block] = re.findall(rf"const {table} = \{{(.*?)\n\}};", _script(script), re.DOTALL)
+    return set(re.findall(r"^  (\w+):", block, re.MULTILINE))
+
+
 def test_every_close_reason_has_words() -> None:
-    [block] = re.findall(r"const WHY = \{(.*?)\n\};", _script(), re.DOTALL)
-    assert set(re.findall(r"^  (\w+):", block, re.MULTILINE)) == CLOSE_REASONS
+    assert _words("common.js", "WHY") == CLOSE_REASONS
+
+
+def test_every_reason_not_to_open_has_words() -> None:
+    bot = Path(dashboard.__file__).parents[1] / "bot"
+    scan = (bot / "application/use_cases/scan_opportunities.py").read_text()
+    rules = (bot / "domain/services/opportunity_filter.py").read_text()
+    counters = set(re.findall(r'^ {12}"(\w+)": 0,', scan + rules, re.MULTILINE))
+    checks = {name.removesuffix("_long").removesuffix("_short") for name in counters}
+    assert _words("entries.js", "CHECKS") == checks | {"no_quote"}
+
+    orchestrator = (bot / "application/services/tick_orchestrator.py").read_text()
+    outcomes = set(re.findall(r'report\.outcomes\[candidate\] = \("(\w+)"', orchestrator))
+    refusals = {reason.value for reason in RejectionReason}
+    assert _words("entries.js", "OUTCOMES") == outcomes | refusals | {"failed", "not_reached"}
+
+
+def test_words_for_a_past_refusal_do_not_quote_the_present_limits() -> None:
+    [block] = re.findall(r"const OUTCOMES = \{(.*?)\n\};", _script("entries.js"), re.DOTALL)
+    quoting = set(re.findall(r"^  (\w+): \(_, scan\)", block, re.MULTILINE))
+    past = _words("entries.js", "PAST")
+    assert quoting
+    assert quoting <= past <= _words("entries.js", "OUTCOMES")

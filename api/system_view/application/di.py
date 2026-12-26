@@ -9,18 +9,21 @@ from api.system_view.application.interactors.system_queries import (
     GetBotHeartbeatInteractor,
     GetConfigSnapshotInteractor,
     GetDaemonHealthInteractor,
+    GetEntryScanInteractor,
     GetFreshnessInteractor,
     GetGateStateInteractor,
 )
 from api.system_view.application.ports import (
     BotHeartbeatPort,
     ConfigSnapshotPort,
+    EntryScanPort,
     FreshnessPort,
     GateStatePort,
     HeartbeatPort,
 )
 from api.system_view.infrastructure.bot_heartbeat_reader import BotHeartbeatReader
 from api.system_view.infrastructure.config_reader import ConfigSnapshotReader
+from api.system_view.infrastructure.entry_scan_reader import EntryScanReader
 from api.system_view.infrastructure.freshness_calculator import FreshnessCalculator
 from api.system_view.infrastructure.gate_state_reader import GateStateReader
 from api.system_view.infrastructure.heartbeat_reader import HeartbeatReader
@@ -82,6 +85,10 @@ class SystemViewProvider(Provider):
         return GateStateReader(registry)
 
     @provide
+    def entry_scan_reader(self, registry: BotGateStatePathRegistry) -> EntryScanPort:
+        return EntryScanReader(registry)
+
+    @provide
     def bot_heartbeat_reader(self, registry: BotHeartbeatPathRegistry) -> BotHeartbeatPort:
         return BotHeartbeatReader(registry)
 
@@ -100,6 +107,10 @@ class SystemViewProvider(Provider):
     @provide
     def gate_state_interactor(self, reader: GateStatePort) -> GetGateStateInteractor:
         return GetGateStateInteractor(reader)
+
+    @provide
+    def entry_scan_interactor(self, reader: EntryScanPort) -> GetEntryScanInteractor:
+        return GetEntryScanInteractor(reader)
 
     @provide
     def bot_heartbeat_interactor(self, reader: BotHeartbeatPort) -> GetBotHeartbeatInteractor:

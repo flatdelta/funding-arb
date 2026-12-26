@@ -8,9 +8,9 @@ from pathlib import Path
 
 import structlog
 import uvicorn
-from dishka import make_async_container
+from dishka import Provider, make_async_container
 from dishka.integrations.fastapi import FromDishka, inject, setup_dishka
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, SecretStr
 from sqlalchemy import text
@@ -32,7 +32,7 @@ from api.capital_view.presentation.router import capital_router
 from api.funding_view.application.di import FundingViewProvider
 from api.funding_view.presentation.router import spreads_router
 from api.system_view.application.di import SystemViewProvider
-from api.system_view.presentation.router import system_bot_router
+from api.system_view.presentation.router import system_bot_router, system_global_router
 from api.trading_view.application.di import TradingViewProvider
 from api.trading_view.presentation.router import trading_router
 from shared.simulated_orders import SIMULATED_ORDER_ID_PREFIX
@@ -40,7 +40,8 @@ from shared.simulated_orders import SIMULATED_ORDER_ID_PREFIX
 
 log = structlog.get_logger()
 
-_WEB_ROOT = Path(__file__).parent / "web"
+WEB_ROOT = Path(__file__).parent / "web"
+BOOK_ROUTERS: tuple[APIRouter, ...] = (trading_router, capital_router, system_bot_router)
 _LOOPBACK_HOSTS = ["127.0.0.1", "localhost"]
 _SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -88,7 +89,10 @@ async def _simulated_only(mode: str, registry: FromDishka[BotEngineRegistry]) ->
             raise RealBookRefusedError("this database holds orders from an exchange, and the dashboard has no login")
 
 
-def create_dashboard_app(settings: ApiSettings) -> FastAPI:
+def assemble_app(settings: ApiSettings, *providers: Provider) -> FastAPI:
+    """Market data, the state of the collector and the list of engines: what needs no permission to
+    look at.
+    """
     app = FastAPI(title="funding-arb dashboard", docs_url=None, redoc_url=None, openapi_url=None)
     setup_dishka(
         container=make_async_container(
@@ -97,9 +101,18 @@ def create_dashboard_app(settings: ApiSettings) -> FastAPI:
             TradingViewProvider(),
             CapitalViewProvider(),
             SystemViewProvider(),
+            *providers,
         ),
         app=app,
     )
+    register_exception_handlers(app)
+    for router in (alive_router, spreads_router, system_global_router, bots_router):
+        app.include_router(router)
+    return app
+
+
+def protect(app: FastAPI) -> None:
+    """The checks that come before any other middleware, so call this last."""
 
     @app.middleware("http")
     async def _security_headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -109,13 +122,14 @@ def create_dashboard_app(settings: ApiSettings) -> FastAPI:
 
     app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_LOOPBACK_HOSTS)
-    register_exception_handlers(app)
-    app.include_router(alive_router)
-    app.include_router(spreads_router)
-    app.include_router(bots_router)
-    for router in (trading_router, capital_router, system_bot_router):
+
+
+def create_dashboard_app(settings: ApiSettings) -> FastAPI:
+    app = assemble_app(settings)
+    for router in BOOK_ROUTERS:
         app.include_router(router, dependencies=[Depends(_simulated_only)])
-    app.mount("/", StaticFiles(directory=_WEB_ROOT, html=True))
+    app.mount("/", StaticFiles(directory=WEB_ROOT, html=True))
+    protect(app)
     return app
 
 

@@ -16,7 +16,7 @@ from api.system_view.domain.views import (
     GateStateView,
     HeartbeatView,
 )
-from shared.json_contracts import RateBudgetEntry
+from shared.json_contracts import EntryScanSnapshot, RateBudgetEntry
 
 
 class RateBudgetItem(ApiResponseBase):
@@ -201,6 +201,39 @@ class GateStateResponse(ApiResponseBase):
             halt_switch=v.halt_switch,
             pre_liq=v.pre_liq,
         )
+
+
+class EntryCandidateItem(ApiResponseBase):
+    symbol: str
+    long_exchange: str
+    short_exchange: str
+    score: float
+    expected_net_usd: float
+    outcome: str = Field(description="`opened`, or the rule that stopped the candidate.")
+    venues: list[str] = Field(description="Venues the rule is about; empty when it is about the pair.")
+
+
+class EntryScanResponse(ApiResponseBase):
+    """The engine's last scan for new entries, and what stopped them."""
+
+    available: bool
+    ts: datetime | None = None
+    coins: int = 0
+    venue_pairs: int = 0
+    dropped: dict[str, int] = Field(default_factory=dict)
+    candidates: list[EntryCandidateItem] = Field(default_factory=list)
+    holding: int = 0
+    max_positions: int = 0
+    min_score: float | None = None
+    min_history_hours: float | None = None
+    min_spread_8h: float | None = Field(default=None, description="Fraction per 8 hours.")
+    max_spread_8h: float | None = Field(default=None, description="Fraction per 8 hours; null when not capped.")
+
+    @classmethod
+    def from_snapshot(cls, scan: EntryScanSnapshot | None) -> EntryScanResponse:
+        if scan is None:
+            return cls(available=False)
+        return cls.model_validate({"available": True, **dataclasses.asdict(scan)})
 
 
 class BotHealthResponse(ApiResponseBase):

@@ -66,6 +66,39 @@ class OpenPositionView:
             return None
         return self.basis_pnl_usd + self.funding_received_usd - self.total_fees_usd
 
+    @property
+    def long_leg_notional_usd(self) -> float | None:
+        return _notional(self.long_leg_quantity, self.long_leg_price)
+
+    @property
+    def short_leg_notional_usd(self) -> float | None:
+        return _notional(self.short_leg_quantity, self.short_leg_price)
+
+
+def _notional(quantity: float | None, price: float | None) -> float | None:
+    return None if quantity is None or price is None else abs(quantity) * price
+
+
+@dataclass(frozen=True, slots=True)
+class EntryRejectionGroup:
+    """One pair of venues the engine refused for one reason, however often it did."""
+
+    symbol: str
+    long_exchange: str
+    short_exchange: str
+    reason: str
+    venues: tuple[str, ...]
+    times: int
+    first_at: datetime
+    last_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class EntryRejections:
+    available: bool
+    since: datetime
+    groups: list[EntryRejectionGroup]
+
 
 @dataclass(frozen=True, slots=True)
 class TradeView:

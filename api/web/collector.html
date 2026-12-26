@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117">
+<title>Collector</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="collector.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#collector">Skip to the tables</a>
+
+<header>
+  <div class="top">
+    <p class="brand" translate="no"><img src="mark.svg" alt="" width="28" height="20">funding-arb</p>
+    <nav aria-label="Pages"><a href="./">Spreads</a> <a href="book.html">Dry-run book</a> <a href="entries.html">Entries</a> <a href="collector.html" aria-current="page">Collector</a></nav>
+  </div>
+  <h1>Collector</h1>
+  <p class="lead">What the data daemon has collected from each exchange, and what it could not get.</p>
+  <div class="status"><span id="status" role="status">Asking the daemon…</span> <span id="freshness"></span></div>
+</header>
+
+<main>
+  <div id="message" class="message" hidden>
+    <h2 id="message-title"></h2>
+    <p id="message-text"></p>
+    <button type="button" id="message-action" hidden></button>
+  </div>
+
+  <div id="collector" tabindex="-1" hidden>
+    <section aria-labelledby="venues-title">
+      <h2 id="venues-title">Venues</h2>
+      <div class="ledger facts">
+        <table role="table" aria-labelledby="venues-title">
+          <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader" class="coin" data-hint="about-venue"><button type="button"><span>Venue</span></button></th>
+          <th scope="col" role="columnheader" class="state" data-hint="about-state"><button type="button"><span>State</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-coins"><button type="button"><span>Coins</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-priced"><button type="button"><span>With a price</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-stopped"><button type="button"><span>Stopped</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-last"><button type="button"><span>Last rate</span><small>your time</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-history"><button type="button"><span>History</span><small>hours</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-errors"><button type="button"><span>Errors</span><small>last 24 h</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-budget"><button type="button"><span>Limit used</span><small>%</small></button></th>
+          </tr></thead>
+          <tbody id="venue-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="data-title">
+      <h2 id="data-title">Data on disk</h2>
+      <div class="ledger facts narrow">
+        <table role="table" aria-labelledby="data-title">
+          <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader" class="coin" data-hint="about-data"><button type="button"><span>Data</span></button></th>
+          <th scope="col" role="columnheader" class="state" data-hint="about-data-state"><button type="button"><span>State</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-written"><button type="button"><span>Last written</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-allowed"><button type="button"><span>Late after</span></button></th>
+          </tr></thead>
+          <tbody id="data-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <h2>How to read this</h2>
+  <!-- The column headers show these same texts as hints; see addHints in common.js. -->
+  <dl>
+    <div><dt>Venue</dt><dd id="about-venue">Every exchange named in the daemon's config, and any other it has collected from in the last 72 hours. The ones that need attention come first, then the ones with the most coins.</dd></div>
+    <div><dt>State</dt><dd id="about-state">Answering: a rate arrived in the last 45 minutes. Silent: rates came before and have stopped. Nothing yet: no rate since the start.</dd></div>
+    <div><dt>Coins</dt><dd id="about-coins">Perpetuals with a funding rate from the last 45 minutes.</dd></div>
+    <div><dt>With a price</dt><dd id="about-priced">Of those, how many also have a price from the last few minutes. Without one the spreads page cannot compare the coin with other venues.</dd></div>
+    <div><dt>Stopped</dt><dd id="about-stopped">Coins that had a rate in the last 72 hours and have none now. Exchanges remove markets every week, and some close their stock perpetuals while the stock market is closed.</dd></div>
+    <div><dt>Last rate</dt><dd id="about-last">When the newest funding rate was read. The daemon reads them every 15 minutes.</dd></div>
+    <div><dt>History</dt><dd id="about-history">Age of the oldest funding rate in the 72 hour window that the engine averages over, so 72 at most.</dd></div>
+    <div><dt>Errors</dt><dd id="about-errors">Requests to the venue that ended in an error, with the most frequent kind under the number. Refusals over the request limit count too. The daemon tries again on its next round.</dd></div>
+    <div><dt>Limit used</dt><dd id="about-budget">The venue's own counter of requests from this address, as a share of what it allows. Near 100% the venue starts to refuse them. Most venues do not report it.</dd></div>
+    <div><dt>Data</dt><dd id="about-data">Funding rates are read every 15 minutes, prices and order books every hour.</dd></div>
+    <div><dt>State of the data</dt><dd id="about-data-state">Late means that the last file is older than two rounds should take.</dd></div>
+    <div><dt>Last written</dt><dd id="about-written">Age of the newest file.</dd></div>
+    <div><dt>Late after</dt><dd id="about-allowed">The age at which the data counts as late.</dd></div>
+  </dl>
+</footer>
+</body>
+</html>

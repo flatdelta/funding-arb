@@ -3,6 +3,7 @@
 import os
 from collections.abc import Mapping
 from decimal import Decimal
+from pathlib import Path
 
 import structlog
 from dishka import Provider, Scope, provide
@@ -11,6 +12,7 @@ from bot.application.ports.basis_range_reader import BasisRangeReader
 from bot.application.ports.bot_heartbeat_writer import BotHeartbeatWriter
 from bot.application.ports.clock import Clock
 from bot.application.ports.entry_rejection_recorder import EntryRejectionRecorder
+from bot.application.ports.entry_scan_writer import EntryScanWriter
 from bot.application.ports.event_bus import EventBus
 from bot.application.ports.executor import ExecutorPort
 from bot.application.ports.fee_provider import FeeProvider
@@ -70,6 +72,7 @@ from bot.infrastructure.exchanges.profiles import all_profiles
 from bot.infrastructure.execution.dry_run_executor import DryRunExecutor
 from bot.infrastructure.execution.live_executor import LiveExecutor
 from bot.infrastructure.safety.file_halt_switch import MakerHaltSwitch
+from shared.json_contracts import entry_scan_path
 
 
 _HalfSpreadBpsMap = Mapping[Exchange, Decimal]
@@ -237,6 +240,14 @@ class UseCasesProvider(Provider):
         from bot.infrastructure.safety.json_gate_state_writer import JsonGateStateWriter
 
         return JsonGateStateWriter(settings.gate_state_path)
+
+    @provide
+    def entry_scan_writer(
+        self, settings: AppSettings
+    ) -> EntryScanWriter:  # pragma: no cover - DI factory; container test exercises end-to-end
+        from bot.infrastructure.safety.json_entry_scan_writer import JsonEntryScanWriter
+
+        return JsonEntryScanWriter(entry_scan_path(Path(settings.gate_state_path)))
 
     @provide
     def write_gate_state(  # pragma: no cover - DI factory; container test exercises end-to-end
@@ -536,6 +547,7 @@ class UseCasesProvider(Provider):
         basis_range_reader: BasisRangeReader,
         rejection_recorder: EntryRejectionRecorder,
         symbol_filters: SymbolFiltersProvider,
+        entry_scan_writer: EntryScanWriter,
     ) -> TickOrchestrator:
         return TickOrchestrator(  # pragma: no cover - DI factory wiring
             settings=settings,
@@ -552,4 +564,5 @@ class UseCasesProvider(Provider):
             basis_range_reader=basis_range_reader,
             rejection_recorder=rejection_recorder,
             symbol_filters=symbol_filters,
+            entry_scan_writer=entry_scan_writer,
         )

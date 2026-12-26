@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
@@ -55,6 +56,19 @@ class ScanResult:
     ranked: tuple[ScoredOpportunity, ...]
     filtered_count: int
     considered_count: int
+    coins: int = 0
+    venue_pairs: int = 0
+    # Combinations left out, by the first check that failed.
+    dropped: Mapping[str, int] = field(default_factory=dict)
+
+
+def _by_reason(*stages: Mapping[str, int]) -> dict[str, int]:
+    """One count per reason, whichever leg or stage it was found on."""
+    total: Counter[str] = Counter()
+    for stage in stages:
+        for name, count in stage.items():
+            total[name.removesuffix("_long").removesuffix("_short")] += count
+    return {name: count for name, count in total.items() if count}
 
 
 class _AlwaysStable:
@@ -144,6 +158,10 @@ class ScanOpportunitiesUseCase:
         # venue-collapse guard above.
         self._pending_delistings = pending_delistings if pending_delistings is not None else _NO_PENDING_DELISTINGS
 
+    @property
+    def filters(self) -> FilterConfig:
+        return self._filter_config
+
     async def execute(self, request: ScanRequest) -> ScanResult:
         now = self._clock.now()
 
@@ -169,7 +187,7 @@ class ScanOpportunitiesUseCase:
             notional_qty=request.notional_qty,
         )
 
-        candidates = await self._pre_filter_by_rates(request, now)
+        candidates, rejects = await self._pre_filter_by_rates(request, now)
         logger.info(
             "scan_phase1_complete",
             total_combos=len(request.symbols) * len(request.exchange_pairs),
@@ -177,7 +195,14 @@ class ScanOpportunitiesUseCase:
         )
 
         if not candidates:
-            return ScanResult(ranked=(), filtered_count=0, considered_count=0)
+            return ScanResult(
+                ranked=(),
+                filtered_count=0,
+                considered_count=0,
+                coins=len(request.symbols),
+                venue_pairs=len(request.exchange_pairs),
+                dropped=_by_reason(rejects),
+            )
 
         tasks = [self._build_pair_stats_from_candidate(c, request, now) for c in candidates]
         raw_stats = await asyncio.gather(*tasks, return_exceptions=True)
@@ -194,7 +219,7 @@ class ScanOpportunitiesUseCase:
 
         considered = len(valid_stats)
 
-        filtered = self._filter.apply(valid_stats)
+        filtered, filter_rejects = self._filter.attribute(valid_stats)
 
         scored = [
             self._scorer.score(
@@ -238,13 +263,16 @@ class ScanOpportunitiesUseCase:
             ranked=tuple(scored),
             filtered_count=considered - len(filtered),
             considered_count=considered,
+            coins=len(request.symbols),
+            venue_pairs=len(request.exchange_pairs),
+            dropped=_by_reason(rejects, {"no_quote": len(candidates) - considered}, filter_rejects),
         )
 
     async def _pre_filter_by_rates(
         self,
         request: ScanRequest,
         now: datetime,
-    ) -> list[_RateCandidate]:
+    ) -> tuple[list[_RateCandidate], dict[str, int]]:
         candidates: list[_RateCandidate] = []
         cfg = self._filter_config
         vol_cache: dict[Symbol, bool] = {}
@@ -406,7 +434,7 @@ class ScanOpportunitiesUseCase:
             **rejects,
         )
 
-        return candidates
+        return candidates, rejects
 
     @staticmethod
     def _rate_prefilter_reason(stats: RateStatistics, cfg: FilterConfig) -> str | None:

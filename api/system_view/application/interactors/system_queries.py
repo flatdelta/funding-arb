@@ -5,6 +5,7 @@ from __future__ import annotations
 from api.system_view.application.ports import (
     BotHeartbeatPort,
     ConfigSnapshotPort,
+    EntryScanPort,
     FreshnessPort,
     GateStatePort,
     HeartbeatPort,
@@ -16,6 +17,7 @@ from api.system_view.domain.views import (
     GateStateView,
     HeartbeatView,
 )
+from shared.json_contracts import EntryScanSnapshot
 
 
 class GetDaemonHealthInteractor:
@@ -47,6 +49,14 @@ class GetGateStateInteractor:
         self._reader = reader
 
     def execute(self, mode: str) -> GateStateView:
+        return self._reader.read(mode)
+
+
+class GetEntryScanInteractor:
+    def __init__(self, reader: EntryScanPort) -> None:
+        self._reader = reader
+
+    def execute(self, mode: str) -> EntryScanSnapshot | None:
         return self._reader.read(mode)
 
 

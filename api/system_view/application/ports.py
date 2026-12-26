@@ -11,6 +11,7 @@ from api.system_view.domain.views import (
     GateStateView,
     HeartbeatView,
 )
+from shared.json_contracts import EntryScanSnapshot
 
 
 class HeartbeatPort(Protocol):
@@ -27,6 +28,12 @@ class ConfigSnapshotPort(Protocol):
 
 class GateStatePort(Protocol):
     def read(self, mode: str) -> GateStateView: ...
+
+
+class EntryScanPort(Protocol):
+    def read(self, mode: str) -> EntryScanSnapshot | None:
+        """The last scan the engine finished; None before the first one."""
+        ...
 
 
 class BotHeartbeatPort(Protocol):

@@ -31,6 +31,10 @@ class OpportunityFilter:
 
     def apply(self, opportunities: Iterable[PairStats]) -> Sequence[PairStats]:
         """Return only the opportunities that pass every hard filter."""
+        return self.attribute(opportunities)[0]
+
+    def attribute(self, opportunities: Iterable[PairStats]) -> tuple[Sequence[PairStats], dict[str, int]]:
+        """The opportunities that pass, and how many each rule rejected."""
         out: list[PairStats] = []
         rejects: dict[str, int] = {
             "low_history": 0,
@@ -59,7 +63,7 @@ class OpportunityFilter:
                 passed=len(out),
                 **rejects,
             )
-        return out
+        return out, rejects
 
     def _reject_reason(self, p: PairStats) -> str | None:
         """Return None if pair passes; otherwise the failing-rule name."""

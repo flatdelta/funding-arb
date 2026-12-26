@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 
@@ -424,6 +425,78 @@ def bot_heartbeat_from_payload(payload: object) -> BotHeartbeatSnapshot | None:
     )
 
 
+# Entry scan (why the engine opens nothing)
+
+
+@dataclass(frozen=True, slots=True)
+class EntryCandidate:
+    """A pair that passed the scan, and what became of it in that tick."""
+
+    symbol: str
+    long_exchange: str
+    short_exchange: str
+    score: float
+    expected_net_usd: float
+    # ``opened``, or the rule that stopped it. ``not_reached`` when the opening
+    # phase ended before this candidate's turn.
+    outcome: str
+    # The venues the rule is about; empty when it is about the pair.
+    venues: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class EntryScanSnapshot:
+    """On-disk result of the engine's last finished scan for new entries."""
+
+    ts: str  # ISO-8601
+    coins: int
+    venue_pairs: int
+    dropped: dict[str, int]
+    candidates: tuple[EntryCandidate, ...]
+    holding: int
+    max_positions: int
+    min_score: float
+    min_history_hours: float
+    # Bounds on the average spread, as fractions per 8 hours.
+    min_spread_8h: float
+    max_spread_8h: float | None
+
+
+def entry_scan_path(gate_state_path: Path) -> Path:
+    """The scan file sits next to the gate state, whose path both the engine and the API already have,
+    so neither config needs another key.
+    """
+    return gate_state_path.parent / f"{gate_state_path.stem}.entry_scan.json"
+
+
+def entry_scan_to_payload(snapshot: EntryScanSnapshot) -> dict[str, Any]:
+    return asdict(snapshot)
+
+
+def entry_scan_from_payload(payload: object) -> EntryScanSnapshot | None:
+    """Parse the file back; ``None`` when it is not what the engine writes."""
+    if not isinstance(payload, dict):
+        return None
+    try:
+        return EntryScanSnapshot(
+            ts=datetime.fromisoformat(payload["ts"]).isoformat(),
+            coins=int(payload["coins"]),
+            venue_pairs=int(payload["venue_pairs"]),
+            dropped={str(reason): int(count) for reason, count in payload["dropped"].items()},
+            candidates=tuple(
+                EntryCandidate(**{**item, "venues": tuple(item["venues"])}) for item in payload["candidates"]
+            ),
+            holding=int(payload["holding"]),
+            max_positions=int(payload["max_positions"]),
+            min_score=float(payload["min_score"]),
+            min_history_hours=float(payload["min_history_hours"]),
+            min_spread_8h=float(payload["min_spread_8h"]),
+            max_spread_8h=None if payload["max_spread_8h"] is None else float(payload["max_spread_8h"]),
+        )
+    except KeyError, TypeError, ValueError, AttributeError:
+        return None
+
+
 def _opt_str(raw: object) -> str | None:
     return raw if isinstance(raw, str) else None
 
@@ -457,6 +530,8 @@ __all__ = [
     "BOT_HEARTBEAT_WRITER_STATES",
     "DAEMON_HEARTBEAT_FILENAME",
     "BotHeartbeatSnapshot",
+    "EntryCandidate",
+    "EntryScanSnapshot",
     "GateStateSnapshot",
     "HaltSwitchSnapshot",
     "HeartbeatSnapshot",
@@ -464,6 +539,9 @@ __all__ = [
     "PreLiqSnapshot",
     "bot_heartbeat_from_payload",
     "bot_heartbeat_to_payload",
+    "entry_scan_from_payload",
+    "entry_scan_path",
+    "entry_scan_to_payload",
     "gate_state_from_payload",
     "gate_state_to_payload",
     "heartbeat_from_payload",

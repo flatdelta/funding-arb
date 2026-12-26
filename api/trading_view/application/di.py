@@ -12,6 +12,7 @@ from api.trading_view.application.interactors.positions_queries import (
     GetOpenPositionsInteractor,
     GetPositionInteractor,
 )
+from api.trading_view.application.interactors.rejections_queries import GetEntryRejectionsInteractor
 from api.trading_view.application.interactors.trades_queries import (
     GetPnLDailyInteractor,
     GetPnLSummaryInteractor,
@@ -19,6 +20,7 @@ from api.trading_view.application.interactors.trades_queries import (
 )
 from api.trading_view.application.ports import (
     ComparisonsPort,
+    EntryRejectionsPort,
     InitialCapitalPort,
     OrphanOrdersPort,
     PositionsPort,
@@ -27,6 +29,7 @@ from api.trading_view.application.ports import (
 )
 from api.trading_view.infrastructure.comparisons_reader import ComparisonsReader
 from api.trading_view.infrastructure.dex_venues import DexVenuesRegistry
+from api.trading_view.infrastructure.entry_rejections_reader import EntryRejectionsReader
 from api.trading_view.infrastructure.equity_reader import InitialCapitalReader
 from api.trading_view.infrastructure.latest_funding_reader import LatestFundingReader
 from api.trading_view.infrastructure.latest_liquidity_reader import LatestLiquidityReader
@@ -94,6 +97,14 @@ class TradingViewProvider(Provider):
     @provide
     def comparisons_interactor(self, reader: ComparisonsPort) -> GetComparisonsInteractor:
         return GetComparisonsInteractor(reader)
+
+    @provide
+    def entry_rejections_reader(self, registry: BotEngineRegistry) -> EntryRejectionsPort:
+        return EntryRejectionsReader(registry)
+
+    @provide
+    def entry_rejections_interactor(self, reader: EntryRejectionsPort) -> GetEntryRejectionsInteractor:
+        return GetEntryRejectionsInteractor(reader)
 
     @provide
     def failed_entry_friction_interactor(

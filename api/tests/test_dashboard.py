@@ -16,14 +16,21 @@ from pydantic import SecretStr
 
 from api import dashboard
 from api.api_platform.application.settings import ApiSettings
-from api.funding_view.presentation.dtos import SpreadsResponse
+from api.funding_view.presentation.dtos import SpreadsResponse, VenueCoverageResponse
 from data_daemon.domain.models import FundingRateRecord
 from data_daemon.infrastructure.persistence.parquet_writer import ParquetMarketDataWriter
-from shared.market_data_schema import FUNDING_RATES_DIRNAME, PRICES_HOURLY_DIRNAME
+from shared.json_contracts import DAEMON_HEARTBEAT_FILENAME
+from shared.market_data_schema import FUNDING_RATES_DIRNAME, LIQUIDITY_DIRNAME, PRICES_HOURLY_DIRNAME
 
 
 _WEB_ROOT = Path(dashboard.__file__).parent / "web"
-_PAGES = [("index.html", "app.js"), ("book.html", "book.js")]
+_PAGES = [
+    ("index.html", "app.js"),
+    ("book.html", "book.js"),
+    ("entries.html", "entries.js"),
+    ("collector.html", "collector.js"),
+]
+_LINKS = {"style.css", "mark.svg", "./", "book.html", "entries.html", "collector.html"}
 _RATES = {"okx": -0.0004, "gate": 0.0001, "hyperliquid": 0.0006, "apex": 0.04}
 _PRICES = {"okx": 100.0, "gate": 100.2, "hyperliquid": 100.5, "apex": 50.0}
 
@@ -33,6 +40,8 @@ def _settings(root: Path, **extra: Any) -> ApiSettings:
         bearer_token=SecretStr("unused"),
         funding_path=root / FUNDING_RATES_DIRNAME,
         prices_path=root / PRICES_HOURLY_DIRNAME,
+        liquidity_path=root / LIQUIDITY_DIRNAME,
+        heartbeat_path=root / DAEMON_HEARTBEAT_FILENAME,
         **extra,
     )
 
@@ -92,6 +101,20 @@ def test_filters_reach_the_interactor(client: TestClient) -> None:
     assert response.json()["items"] == []
 
 
+def test_the_collector_page_gets_its_three_answers(client: TestClient) -> None:
+    daemon = client.get("/api/v1/health/daemon", params={"errors_window": "24h"})
+    assert daemon.json()["ts"] is None  # no heartbeat in this data set
+    sources = {item["source"]: item["status"] for item in client.get("/api/v1/health/freshness").json()["items"]}
+    assert sources["funding"] == "ok"
+    venues = VenueCoverageResponse.model_validate(client.get("/api/v1/funding/venues").json()).items
+    assert {v.exchange: (v.is_dex, v.markets, v.priced) for v in venues} == {
+        "apex": (True, 1, 1),
+        "gate": (False, 1, 1),
+        "hyperliquid": (True, 1, 1),
+        "okx": (False, 1, 1),
+    }
+
+
 def test_no_dataset_yet_is_a_503_the_page_can_wait_on(tmp_path: Path) -> None:
     with TestClient(dashboard.create_dashboard_app(_settings(tmp_path / "none")), base_url="http://localhost") as c:
         assert c.get("/api/v1/funding/spreads").status_code == 503
@@ -111,13 +134,13 @@ def test_nothing_else_of_the_api_is_exposed(client: TestClient) -> None:
         assert client.get(path).status_code == 404, path
 
 
-@pytest.mark.parametrize(("path", "script"), [("/", "app.js"), ("/book.html", "book.js")])
+@pytest.mark.parametrize(("path", "script"), [("", "app.js"), *_PAGES[1:]])
 def test_each_page_and_everything_it_loads_are_served(client: TestClient, path: str, script: str) -> None:
-    page = client.get(path)
+    page = client.get(f"/{path}")
     assert page.status_code == 200
     assert "default-src 'self'" in page.headers["content-security-policy"]
     links = set(re.findall(r'(?:href|src)="([^"#]+)"', page.text))
-    assert links == {script, "style.css", "mark.svg", "./", "book.html"}
+    assert links == {script} | _LINKS
     for name in links | {"common.js"}:
         assert client.get(f"/{name}").status_code == 200, name
 
@@ -125,7 +148,7 @@ def test_each_page_and_everything_it_loads_are_served(client: TestClient, path: 
 def test_the_pages_work_offline_and_under_their_own_policy() -> None:
     """Nothing from another origin, and nothing inline that the policy blocks."""
     sources = {path.name: path.read_text() for path in _WEB_ROOT.iterdir() if path.suffix != ".svg"}
-    assert set(sources) == {"index.html", "book.html", "app.js", "book.js", "common.js", "style.css"}
+    assert set(sources) == {name for pair in _PAGES for name in pair} | {"common.js", "style.css"}
     for name, source in sources.items():
         assert not re.search(r"https?://", source), name
         assert "innerHTML" not in source, name
@@ -144,11 +167,15 @@ def test_every_element_a_script_looks_up_exists(page: str, script: str) -> None:
 @pytest.mark.parametrize(("page", "script"), _PAGES)
 def test_a_script_imports_only_what_the_shared_file_exports(page: str, script: str) -> None:
     [names] = re.findall(r"import \{(.*?)\} from './common.js'", (_WEB_ROOT / script).read_text(), re.DOTALL)
-    exported = re.findall(r"^export (?:const|function) ([\w$]+)", (_WEB_ROOT / "common.js").read_text(), re.MULTILINE)
+    exported = re.findall(
+        r"^export (?:const|class|(?:async )?function) ([\w$]+)", (_WEB_ROOT / "common.js").read_text(), re.MULTILINE
+    )
     assert {name.strip() for name in names.split(",") if name.strip()} <= set(exported)
 
 
-@pytest.mark.parametrize(("page", "columns"), [("index.html", 8), ("book.html", 25)])
+@pytest.mark.parametrize(
+    ("page", "columns"), [("index.html", 8), ("book.html", 25), ("entries.html", 16), ("collector.html", 13)]
+)
 def test_every_column_header_has_a_hint(page: str, columns: int) -> None:
     html = (_WEB_ROOT / page).read_text()
     headers = re.findall(r'<th scope="col" role="columnheader"[^>]*>', html)

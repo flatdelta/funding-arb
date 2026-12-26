@@ -17,6 +17,7 @@ from api.trading_view.application.interactors.positions_queries import (
     GetOpenPositionsInteractor,
     GetPositionInteractor,
 )
+from api.trading_view.application.interactors.rejections_queries import GetEntryRejectionsInteractor
 from api.trading_view.application.interactors.trades_queries import (
     GetPnLDailyInteractor,
     GetPnLSummaryInteractor,
@@ -25,6 +26,7 @@ from api.trading_view.application.interactors.trades_queries import (
 from api.trading_view.presentation.dtos import (
     CLOSE_REASONS,
     CloseReasonsResponse,
+    EntryRejectionsResponse,
     FailedEntryFrictionResponse,
     MirrorComparisonsResponse,
     OpenPositionItem,
@@ -215,6 +217,21 @@ async def get_failed_entry_friction(
     resolved, lo, hi = _validated_pnl_args(period, since, until)
     aggregate = await interactor.execute(bot_mode, period=resolved, since=lo, until=hi)
     return FailedEntryFrictionResponse.from_aggregate(aggregate)
+
+
+@trading_router.get("/entry-rejections", response_model=EntryRejectionsResponse, tags=["trading"])
+@inject
+async def get_entry_rejections(
+    mode: str,
+    interactor: FromDishka[GetEntryRejectionsInteractor],
+    registry: FromDishka[BotEngineRegistry],
+    days: Annotated[int, Query(ge=1, le=30, description="How far back to look.")] = 7,
+) -> EntryRejectionsResponse:
+    """What the engine refused to open and why, one item per pair of venues and reason, the latest
+    first. `/entry-scan` has the last scan only.
+    """
+    bot_mode = resolve_bot_mode(mode, registry.known_modes())
+    return EntryRejectionsResponse.from_view(await interactor.execute(bot_mode, days=days))
 
 
 @trading_router.get("/comparisons", response_model=MirrorComparisonsResponse, tags=["trading"])

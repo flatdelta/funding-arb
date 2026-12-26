@@ -5,6 +5,7 @@ rejection reason in ScanOpportunitiesUseCase.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -788,3 +789,51 @@ class TestPendingDelistingGuard:
         assert ev["passed"] == 1
         assert ev["pending_delisting_long"] == 0
         assert ev["pending_delisting_short"] == 0
+
+
+class TestDroppedCounts:
+    """What the scan hands on: one count per reason, both legs together."""
+
+    @pytest.mark.asyncio
+    async def test_both_legs_and_both_stages_add_up(self):
+        rates = FakeRateRepository()
+        gateways = {
+            venue: FakeExchangeGateway(exchange_name=venue) for venue in (Exchange("aster"), Exchange("binance"))
+        }
+        good, no_long, no_short = Symbol("BTCUSDT"), Symbol("ETHUSDT"), Symbol("SOLUSDT")
+        _wire_profitable_pair(symbol=good, rates=rates, gateways=gateways)
+        tradability = _StubTradability({(no_long, Exchange("aster")), (no_short, Exchange("binance"))})
+
+        request = ScanRequest(
+            symbols=(good, no_long, no_short),
+            exchange_pairs=(_aster_binance_pair(),),
+            notional_usd=Decimal(400),
+            notional_qty=Quantity(Decimal("0.01")),
+        )
+        result = await _build(rates=rates, gateways=gateways, tradability=tradability).execute(request)
+        assert (result.coins, result.venue_pairs, len(result.ranked)) == (3, 1, 1)
+        assert result.dropped == {"tradability": 2}
+
+        # The same coin again, under a cap only the second stage applies.
+        capped = replace(_filter_cfg(), max_avg_spread_3d_apr=AnnualRate.from_fraction("0.6"))
+        result = await _build(rates=rates, gateways=gateways, tradability=tradability, filter_cfg=capped).execute(
+            request
+        )
+        assert result.dropped == {"tradability": 2, "high_avg_spread": 1}
+
+    @pytest.mark.asyncio
+    async def test_nothing_left_after_the_first_stage(self):
+        gateways = {
+            venue: FakeExchangeGateway(exchange_name=venue) for venue in (Exchange("aster"), Exchange("binance"))
+        }
+        coin = Symbol("BTCUSDT")
+        tradability = _StubTradability({(coin, Exchange("aster"))})
+        result = await _build(rates=FakeRateRepository(), gateways=gateways, tradability=tradability).execute(
+            ScanRequest(
+                symbols=(coin,),
+                exchange_pairs=(_aster_binance_pair(),),
+                notional_usd=Decimal(400),
+                notional_qty=Quantity(Decimal("0.01")),
+            )
+        )
+        assert (result.ranked, result.dropped) == ((), {"tradability": 1})

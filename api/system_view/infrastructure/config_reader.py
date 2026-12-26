@@ -12,27 +12,51 @@ from api.system_view.infrastructure.path_registry import BotConfigPathRegistry
 # is dropped silently - no error if it appears.
 PUBLIC_KNOB_KEYS: frozenset[str] = frozenset(
     {
+        # What it trades with. initial_capital is also the base of the "% of capital" figures.
+        "initial_capital",
         "position_size_usd",
         "leverage",
         "max_positions",
+        "max_per_exchange",
+        "min_free_equity",
+        "max_margin_ratio",
+        "treasury_funding_amount_usd",
+        "treasury_protected_buffer_usd",
+        "treasury_idle_protected_buffer_usd",
+        # What it takes to open.
+        "min_rate_history_hours",
         "min_avg_spread_3d_apr",
         "max_avg_spread_3d_apr",
-        "hard_stop_loss_pct",
-        "inversion_grace_hours",
-        "inversion_min_hold_hours",
+        "min_live_spread_pct",
+        "current_vs_avg_min_ratio",
+        "min_rate_stability_3d",
+        "max_spread_decay_4h",
+        "min_entry_score",
+        "breakeven_max_hours",
+        "max_basis_deterioration_pct",
+        "entry_price_cap_enabled",
+        "liquidity_min_depth_ratio",
+        "liquidity_min_oi_multiple",
+        "liquidity_max_bid_ask_pct",
+        "liquidity_refuse_unmeasured",
+        "cooldown_same_symbol_sec",
         "basis_range_size",
         "basis_range_size_max",
+        # What makes it close.
+        "inversion_grace_hours",
+        "inversion_min_hold_hours",
+        "min_hold_apr_24h",
+        "bleeding_min_hold_hours",
+        "opp_cost_ratio",
+        "opp_cost_min_hold_hours",
         "margin_pre_liq_threshold",
-        "max_margin_ratio",
-        # Surfaced for the dashboard's "% of equity" math - the API also reads
-        # this independently for the equity_usd computation in trading_view.
-        "initial_capital",
-        # Per-mode traded venues - lets the dashboard show this bot's actual
-        # exchanges instead of the data-daemon's full collection coverage (the
-        # /health/daemon heartbeat lists every venue the daemon polls, which is
-        # why the live tab was showing all exchanges). DEX + CEX.
+        "hard_stop_loss_pct",
+        "max_hold_days",
+        # This engine's venues. /health/daemon lists every venue the daemon polls instead.
         "trading_dex",
         "trading_cex",
+        "scan_interval_sec",
+        "monitor_interval_sec",
     }
 )
 

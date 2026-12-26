@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from api.api_platform.presentation.dtos import ApiResponseBase
+from api.funding_view.domain.coverage import VenueCoverage
 
 
 class FundingSnapshotItem(ApiResponseBase):
@@ -61,3 +62,35 @@ class SpreadsResponse(ApiResponseBase):
     required_history_hours: float | None
     stale_rates: int
     price_mismatches: int
+
+
+class VenueCoverageItem(ApiResponseBase):
+    """What the daemon has collected from one venue in the last 72 hours."""
+
+    exchange: str
+    is_dex: bool
+    # Markets with a current rate.
+    markets: int
+    # Of those, the ones that also have a current price.
+    priced: int
+    # Markets seen in the window whose rate stopped updating.
+    stopped: int
+    last_sample: datetime
+    # Age of the oldest rate, so 72 at most.
+    history_hours: float
+
+    @classmethod
+    def from_view(cls, v: VenueCoverage) -> VenueCoverageItem:
+        return cls(
+            exchange=v.exchange,
+            is_dex=v.is_dex,
+            markets=v.markets,
+            priced=v.priced,
+            stopped=v.stopped,
+            last_sample=v.last_sample,
+            history_hours=v.history_hours,
+        )
+
+
+class VenueCoverageResponse(ApiResponseBase):
+    items: list[VenueCoverageItem]

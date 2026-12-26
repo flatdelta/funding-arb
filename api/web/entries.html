@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117">
+<title>Entries</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="entries.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#entries">Skip to the tables</a>
+
+<header>
+  <div class="top">
+    <p class="brand" translate="no"><img src="mark.svg" alt="" width="28" height="20">funding-arb</p>
+    <nav aria-label="Pages"><a href="./">Spreads</a> <a href="book.html">Dry-run book</a> <a href="entries.html" aria-current="page">Entries</a> <a href="collector.html">Collector</a></nav>
+  </div>
+  <h1>Entries</h1>
+  <p class="lead">What the engine looked at in its last scan, what stopped each pair from being opened, and what it refused in the last 7 days.</p>
+  <div class="status"><span id="status" role="status">Reading the last scan…</span> <span id="freshness"></span></div>
+  <div id="history" class="history" hidden>
+    <progress id="history-bar" max="1" value="0" aria-describedby="history-text"></progress>
+    <span id="history-text"></span>
+  </div>
+</header>
+
+<main>
+  <div id="message" class="message" hidden>
+    <h2 id="message-title"></h2>
+    <p id="message-text"></p>
+    <button type="button" id="message-action" hidden></button>
+  </div>
+
+  <div id="entries" tabindex="-1" hidden>
+    <section aria-labelledby="kept-title">
+      <h2 id="kept-title">Candidates</h2>
+      <p id="kept-lead" class="lead"></p>
+      <div id="kept" class="ledger facts">
+        <table role="table" aria-labelledby="kept-title">
+          <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader" class="coin" data-hint="about-coin"><button type="button"><span>Coin</span></button></th>
+          <th scope="col" role="columnheader" class="leg" data-hint="about-long"><button type="button"><span>Long on</span></button></th>
+          <th scope="col" role="columnheader" class="leg" data-hint="about-short"><button type="button"><span>Short on</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-score"><button type="button"><span>Score</span><small><span id="min-score"></span></small></button></th>
+          <th scope="col" role="columnheader" class="reason" data-hint="about-outcome"><button type="button"><span>Outcome</span></button></th>
+          </tr></thead>
+          <tbody id="kept-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="dropped-title">
+      <h2 id="dropped-title">Left out by the scan</h2>
+      <p id="dropped-lead" class="lead"></p>
+      <div class="ledger facts narrow">
+        <table role="table" aria-labelledby="dropped-title">
+          <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader" class="rule" data-hint="about-check"><button type="button"><span>Check</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-out"><button type="button"><span>Left out</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-left"><button type="button"><span>Still in</span></button></th>
+          </tr></thead>
+          <tbody id="dropped-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="closed-venues" aria-labelledby="closed-title">
+      <h2 id="closed-title">Venues closed for new positions</h2>
+      <p id="closed-empty" class="empty" hidden>None. Every venue has enough free margin.</p>
+      <div id="closed-table" class="ledger facts narrow">
+        <table role="table" aria-labelledby="closed-title">
+          <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader" class="coin" data-hint="about-venue"><button type="button"><span>Venue</span></button></th>
+          <th scope="col" role="columnheader" class="reason" data-hint="about-why"><button type="button"><span>Why</span></button></th>
+          </tr></thead>
+          <tbody id="closed-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section id="journal" aria-labelledby="journal-title" hidden>
+    <h2 id="journal-title">Refused in the last 7 days</h2>
+    <p id="journal-lead" class="lead"></p>
+    <div id="refused" class="ledger facts">
+      <table role="table" aria-labelledby="journal-title">
+        <thead role="rowgroup"><tr role="row">
+        <th scope="col" role="columnheader" class="coin" data-hint="about-coin"><button type="button"><span>Coin</span></button></th>
+        <th scope="col" role="columnheader" class="leg" data-hint="about-long"><button type="button"><span>Long on</span></button></th>
+        <th scope="col" role="columnheader" class="leg" data-hint="about-short"><button type="button"><span>Short on</span></button></th>
+        <th scope="col" role="columnheader" class="num" data-hint="about-last"><button type="button"><span>Last time</span><small>your time</small></button></th>
+        <th scope="col" role="columnheader" class="num" data-hint="about-records"><button type="button"><span>Records</span></button></th>
+        <th scope="col" role="columnheader" class="reason" data-hint="about-refusal"><button type="button"><span>Reason</span></button></th>
+        </tr></thead>
+        <tbody id="refused-rows" role="rowgroup"></tbody>
+      </table>
+    </div>
+    <button type="button" id="more" class="more" hidden></button>
+  </section>
+</main>
+
+<footer>
+  <h2>How to read this</h2>
+  <!-- The column headers show these same texts as hints; see addHints in common.js. -->
+  <dl>
+    <div><dt>Coin</dt><dd id="about-coin">A coin can be here more than once, with different venues: each pair is a separate candidate.</dd></div>
+    <div><dt>Long on</dt><dd id="about-long">The venue where the engine would buy.</dd></div>
+    <div><dt>Short on</dt><dd id="about-short">The venue where the engine would sell.</dd></div>
+    <div><dt>Score</dt><dd id="about-score">The engine's rating of the pair from 0 to 1: how steady the spread has been, how long it takes to pay the fees, how wide it is. The best are tried first.</dd></div>
+    <div><dt>Outcome</dt><dd id="about-outcome">Opened, or the first rule that said no. The next scan tries again.</dd></div>
+    <div><dt>Check</dt><dd id="about-check">The checks run in this order, and a combination is counted once, at the first one it fails. Checks that left nothing out are not listed.</dd></div>
+    <div><dt>Left out</dt><dd id="about-out">Combinations that failed this check. One combination is a coin with a venue to buy on and a venue to sell on, so a coin listed on 10 venues makes up to 90 of them.</dd></div>
+    <div><dt>Still in</dt><dd id="about-left">Combinations left after this check.</dd></div>
+    <div><dt>Last time</dt><dd id="about-last">When the engine last refused this pair for this reason. The list keeps 7 days, the latest first.</dd></div>
+    <div><dt>Records</dt><dd id="about-records">Lines in the engine's journal. A refusal is written on every scan, a lack of margin once an hour, and a position under the smallest amount once per start. Compare records of one reason only.</dd></div>
+    <div><dt>Reason</dt><dd id="about-refusal">The rule that said no after the pair had passed the scan. One pair can have several lines, one per reason.</dd></div>
+    <div><dt>Venue</dt><dd id="about-venue">Open positions on these venues stay and are closed as usual. Only new ones are not opened there.</dd></div>
+    <div><dt>Why</dt><dd id="about-why">The engine wants free margin on both venues before it opens a pair. Capital moves here when positions close or the treasury sends some.</dd></div>
+  </dl>
+</footer>
+</body>
+</html>

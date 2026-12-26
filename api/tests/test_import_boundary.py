@@ -69,6 +69,6 @@ def test_the_feature_list_is_current() -> None:
     actual = {
         p.name
         for p in _API_ROOT.iterdir()
-        if p.is_dir() and (p / "__init__.py").exists() and p.name not in ("tests", "__pycache__")
+        if (p / "__init__.py").exists() and not (p / "__main__.py").exists() and p.name != "tests"
     }
     assert actual == _FEATURES | {_PLATFORM}

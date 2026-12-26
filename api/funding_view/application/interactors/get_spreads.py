@@ -4,17 +4,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from api.funding_view.application.interactors.get_snapshot import GetFundingSnapshotInteractor
 from api.funding_view.application.ports import EngineRulesPort, MarkPricesPort
+from api.funding_view.domain.coverage import MAX_RATE_AGE
 from api.funding_view.domain.spreads import SpreadsReport, VenueRate, prices_disagree, widest_spread
 from shared.venues import try_descriptor_for
-
-
-# The daemon samples funding every 15 minutes. A rate that missed three cycles
-# belongs to a delisted market or a venue that stopped answering.
-_MAX_RATE_AGE = timedelta(minutes=45)
 
 
 class GetSpreadsInteractor:
@@ -37,7 +33,7 @@ class GetSpreadsInteractor:
     ) -> SpreadsReport:
         views = self._snapshot.execute(now=now)
         anchor = now if now is not None else datetime.now(UTC)
-        fresh = [v for v in views if anchor - v.timestamp <= _MAX_RATE_AGE]
+        fresh = [v for v in views if anchor - v.timestamp <= MAX_RATE_AGE]
         prices = self._prices.latest()
         rules = self._rules.current()
         wanted = frozenset(exchanges) if exchanges else None

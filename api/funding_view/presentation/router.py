@@ -16,12 +16,18 @@ from api.funding_view.application.interactors.get_snapshot import (
     GetFundingSnapshotInteractor,
 )
 from api.funding_view.application.interactors.get_spreads import GetSpreadsInteractor
+from api.funding_view.application.interactors.get_venue_coverage import GetVenueCoverageInteractor
 from api.funding_view.domain.spreads import SpreadRow
-from api.funding_view.presentation.dtos import FundingSnapshotResponse, SpreadsResponse
+from api.funding_view.presentation.dtos import (
+    FundingSnapshotResponse,
+    SpreadsResponse,
+    VenueCoverageItem,
+    VenueCoverageResponse,
+)
 
 
 funding_router = APIRouter(prefix="/api/v1/funding", tags=["funding"])
-# On its own router: the local dashboard serves this endpoint and not the rest.
+# On its own router: the local dashboard serves these endpoints and not the rest.
 spreads_router = APIRouter(prefix="/api/v1/funding", tags=["funding"])
 
 
@@ -114,6 +120,14 @@ async def get_spreads(
         }
     )
     return Response(content=body, media_type="application/json")
+
+
+@spreads_router.get("/venues", response_model=VenueCoverageResponse)
+@inject
+async def get_venue_coverage(interactor: FromDishka[GetVenueCoverageInteractor]) -> VenueCoverageResponse:
+    """Markets, prices and history collected from each venue."""
+    coverage = await asyncio.to_thread(interactor.execute)
+    return VenueCoverageResponse(items=[VenueCoverageItem.from_view(v) for v in coverage])
 
 
 def _spread_item(row: SpreadRow) -> dict[str, Any]:

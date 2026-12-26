@@ -16,7 +16,7 @@
 <header>
   <div class="top">
     <p class="brand" translate="no"><img src="mark.svg" alt="" width="28" height="20">funding-arb</p>
-    <nav aria-label="Pages"><a href="./">Spreads</a> <a href="book.html" aria-current="page">Dry-run book</a></nav>
+    <nav aria-label="Pages"><a href="./">Spreads</a> <a href="book.html" aria-current="page">Dry-run book</a> <a href="entries.html">Entries</a> <a href="collector.html">Collector</a></nav>
   </div>
   <h1>Dry-run book</h1>
   <p class="notice"><strong>Simulated.</strong> Prices and funding rates come from the exchanges. Fills, balances and transfers are computed here, and no order is sent.</p>
@@ -35,7 +35,7 @@
       <h2 id="result-title">Result</h2>
       <p id="result-lead" class="lead"></p>
       <table class="statement">
-        <thead><tr><td></td><th scope="col" class="num">USD</th><th scope="col" class="num">% of the start</th></tr></thead>
+        <thead><tr><td></td><th scope="col" class="num">USD</th><th scope="col" class="num" id="share-head">% of the start</th></tr></thead>
         <tbody id="booked"></tbody>
         <tbody id="unbooked"></tbody>
       </table>
@@ -43,7 +43,7 @@
 
     <section aria-labelledby="open-title">
       <h2 id="open-title">Open positions</h2>
-      <p id="open-empty" class="empty" hidden>Nothing is open. Before its first position the engine waits for enough rate history: <a href="./">the spreads page</a> shows how much is collected.</p>
+      <p id="open-empty" class="empty" hidden>Nothing is open. <span id="open-wait">Before its first position the engine waits for enough rate history: <a href="./">the spreads page</a> shows how much is collected.</span></p>
       <div id="open" class="ledger" hidden>
         <table role="table" aria-labelledby="open-title">
           <thead role="rowgroup"><tr role="row">
@@ -109,7 +109,7 @@
   <h2>How to read this</h2>
   <!-- The column headers show these same texts as hints; see addHints in common.js. -->
   <dl>
-    <div><dt>Coin</dt><dd id="about-coin">The ticker, and when the position was opened or closed, in your time.</dd></div>
+    <div><dt>Coin</dt><dd id="about-coin">The ticker, and when the position was opened or closed, in your time. Click the coin of an open position to see both legs.</dd></div>
     <div><dt>Long on</dt><dd id="about-long">The venue of the long leg, with the price it was opened at and the latest one. Both legs have the same size.</dd></div>
     <div><dt>Short on</dt><dd id="about-short">The venue of the short leg, with the price it was opened at and the latest one.</dd></div>
     <div><dt>Held</dt><dd id="about-held">Time from the open to the close, or to now.</dd></div>
@@ -118,6 +118,7 @@
     <div><dt>Fees</dt><dd id="about-fees">Taker fees of the orders so far. An open position has not paid for its close yet.</dd></div>
     <div><dt>Result</dt><dd id="about-result">Price move plus funding less fees. The small figure is its share of the capital the book started with.</dd></div>
     <div><dt>Next funding</dt><dd id="about-next">When the next payment is due on either leg.</dd></div>
+    <div><dt>Order book within 1%</dt><dd>In the details of an open position: the orders on that venue no further than 1% from the price. When they add up to less than the leg, closing it at once moves the price by more than 1%. Read once an hour.</dd></div>
     <div><dt>Closed because</dt><dd id="about-why">The rule that closed it. A safety exit means margin ran low, the loss passed its limit, or funding paid the wrong way for too long. A funding stop means the payments of the last hours added up to a loss.</dd></div>
     <div><dt>Venue</dt><dd id="about-venue">Capital is kept per venue, as it would be on real accounts. Money on one venue cannot open a leg on another.</dd></div>
     <div><dt>At the start</dt><dd id="about-start">The balance set for the venue in the engine's config.</dd></div>

@@ -1,6 +1,6 @@
 [project]
 name = "funding-arb"
-version = "2.2.1"
+version = "2.3.0"
 description = "Delta-neutral DEX-CEX funding rate arbitrage system"
 requires-python = ">=3.14"
 license = "AGPL-3.0-or-later"

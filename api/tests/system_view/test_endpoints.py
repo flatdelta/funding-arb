@@ -16,6 +16,7 @@ from api.system_view.application.di import SystemViewProvider
 from api.system_view.presentation.router import system_bot_router, system_global_router
 from api.tests.conftest import TEST_TOKEN
 from api.tests.system_view.conftest import make_settings_with_single_bot
+from shared.json_contracts import EntryCandidate, EntryScanSnapshot, entry_scan_path, entry_scan_to_payload
 
 
 # Auth
@@ -28,6 +29,7 @@ from api.tests.system_view.conftest import make_settings_with_single_bot
         "/api/v1/health/freshness",
         "/api/v1/bots/live/config",
         "/api/v1/bots/live/gates",
+        "/api/v1/bots/live/entry-scan",
         "/api/v1/bots/live/health",
     ],
 )
@@ -172,6 +174,42 @@ def test_config_unknown_mode_returns_404(
     resp = system_client.get("/api/v1/bots/dry_run/config", headers=auth_headers)
     assert resp.status_code == 404
     assert resp.json()["code"] == "mode_not_configured"
+
+
+# /bots/{mode}/entry-scan
+
+
+def test_the_last_scan_is_served_once_there_is_one(
+    system_client: TestClient, auth_headers: dict[str, str], gate_state_path: Path
+) -> None:
+    url = "/api/v1/bots/live/entry-scan"
+    assert system_client.get(url, headers=auth_headers).json()["available"] is False
+
+    path = entry_scan_path(gate_state_path)
+    path.write_text("{")  # cannot happen with an atomic write, and is no 500 either
+    assert system_client.get(url, headers=auth_headers).json()["available"] is False
+
+    candidate = EntryCandidate("ABCUSDT", "aster", "okx", 0.61, 1.5, "unsafe_margin", ("okx",))
+    scan = EntryScanSnapshot(
+        ts="2026-12-26T12:00:00+00:00",
+        coins=3,
+        venue_pairs=2,
+        dropped={"tradability": 5},
+        candidates=(candidate,),
+        holding=1,
+        max_positions=6,
+        min_score=0.55,
+        min_history_hours=14.0,
+        min_spread_8h=0.00175,
+        max_spread_8h=None,
+    )
+    path.write_bytes(orjson.dumps(entry_scan_to_payload(scan)))
+    body = system_client.get(url, headers=auth_headers).json()
+    assert body.pop("available") is True
+    assert datetime.fromisoformat(body.pop("ts")) == datetime.fromisoformat(scan.ts)
+    expected = orjson.loads(orjson.dumps(entry_scan_to_payload(scan)))
+    expected.pop("ts")
+    assert body == expected
 
 
 # /bots/{mode}/gates

@@ -13,6 +13,7 @@ from api.system_view.application.interactors.system_queries import (
     GetBotHeartbeatInteractor,
     GetConfigSnapshotInteractor,
     GetDaemonHealthInteractor,
+    GetEntryScanInteractor,
     GetFreshnessInteractor,
     GetGateStateInteractor,
 )
@@ -24,6 +25,7 @@ from api.system_view.infrastructure.path_registry import (
 from api.system_view.presentation.dtos import (
     BotHealthResponse,
     ConfigSnapshotResponse,
+    EntryScanResponse,
     FreshnessItem,
     FreshnessResponse,
     GateStateResponse,
@@ -90,6 +92,18 @@ async def get_bot_gates(
 ) -> GateStateResponse:
     bot_mode = resolve_bot_mode(mode, registry.known_modes())
     return GateStateResponse.from_view(interactor.execute(bot_mode))
+
+
+@system_bot_router.get("/entry-scan", response_model=EntryScanResponse)
+@inject
+async def get_entry_scan(
+    mode: str,
+    interactor: FromDishka[GetEntryScanInteractor],
+    registry: FromDishka[BotGateStatePathRegistry],
+) -> EntryScanResponse:
+    """What the last scan left out, and what stopped the candidates it kept."""
+    bot_mode = resolve_bot_mode(mode, registry.known_modes())
+    return EntryScanResponse.from_snapshot(interactor.execute(bot_mode))
 
 
 @system_bot_router.get("/health", response_model=BotHealthResponse)

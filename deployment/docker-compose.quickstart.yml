@@ -1,5 +1,5 @@
 # One-command dry-run: PostgreSQL, the data daemon, the dry-run engine on the
-# example config and a local dashboard: funding spreads and the simulated book.
+# example config and a local dashboard.
 # No credentials and no .env file. The one published port is the dashboard's, on
 # 127.0.0.1 only.
 #
@@ -86,8 +86,8 @@ services:
       setup:
         condition: service_completed_successfully
 
-  # Funding spreads and the dry-run book: http://127.0.0.1:8765. It has no
-  # token, so keep the port on 127.0.0.1. The book is served only while every
+  # Spreads, the dry-run book, entries and the collector: http://127.0.0.1:8765.
+  # It has no token, so keep the port on 127.0.0.1. The book is served only while every
   # order in the database is a simulated one.
   dashboard:
     <<: *app

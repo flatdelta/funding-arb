@@ -36,7 +36,7 @@ flowchart LR
     db[("PostgreSQL")]
     guardian["guardian<br/>venues vs database"]
     api["REST API"]
-    dashboard["local dashboard<br/>spreads, dry-run book"]
+    dashboard["local dashboard<br/>spreads, book, entries, collector"]
     backtester["backtester"]
     executor["transfer executor<br/>(not included)"]
 
@@ -59,7 +59,7 @@ flowchart LR
 | `data_daemon/` | Market-data collection: funding rates, price history, latest marks and order-book depth under per-venue request budgets, stored as Parquet. |
 | `guardian/` | Independent exposure guardian. See [Modes and terms](#modes-and-terms). |
 | `treasury/` | Capital model: transfer policy, cheapest-path search over a table of lanes between venues, the persistence schema and the funding-intent contract the engine writes to. |
-| `api/` | REST API for dashboards: positions, PnL, capital snapshots, movements, shadow comparisons, health. Also the local dashboard with funding spreads and the dry-run book (`python -m api.dashboard`). |
+| `api/` | REST API for dashboards: positions, PnL, capital snapshots, movements, shadow comparisons, health. Also the local dashboard (`python -m api.dashboard`): funding spreads, the dry-run book, the last scan for entries, the state of the collector. |
 | `shared/` | Cross-process contracts: market-data schema, heartbeats, logging, venue descriptors. |
 | `observability/` | VictoriaMetrics, VictoriaLogs, Alloy and Grafana with dashboards and alert rules. |
 | `deployment/` | Dockerfile and Docker Compose projects. |
@@ -138,14 +138,22 @@ not say which pairs are worth trading: most wide spreads are short spikes.
 The averages in the screenshot cover the full 72 hours; on a fresh install they
 start from the first sample.
 
-The second page, <http://127.0.0.1:8765/book.html>, is the simulated book of
-the dry-run engine: open and closed positions, the result split into price,
-funding, trading fees and transfers, and the simulated capital per venue. It is
-empty until the engine opens its first position.
+The dashboard has three more pages:
 
-The dashboard has no login and is published on `127.0.0.1` only. The book is
-served only for a config with `trading_mode` set to `dry_run`, and only while
-every order in the database is a simulated one. If port 8765 is taken, set
+- **Dry-run book**: open and closed positions, the result split into price,
+  funding, trading fees and transfers, and the simulated capital per venue. A
+  click on an open position shows both of its legs. The page is empty until the
+  engine opens its first position.
+- **Entries**: how many combinations of a coin and two venues the last scan
+  left out at each check, what stopped the candidates that remained, and the
+  refusals of the last 7 days. This is the page to open when the engine opens
+  nothing.
+- **Collector**: which venues the daemon gets data from, how old that data is,
+  and how many hours of history it has.
+
+The dashboard has no login and is published on `127.0.0.1` only. The book and
+the entries are served only for a config with `trading_mode` set to `dry_run`,
+and only while every order in the database is a simulated one. If port 8765 is taken, set
 `DASHBOARD_PORT` before `docker compose up`.
 
 To see what the daemon has collected per venue, in a second terminal:
@@ -196,10 +204,10 @@ uv run alembic upgrade head                                   # engine schema
 
 uv run python -m data_daemon --config config_daemon.json      # collect market data (keep it running)
 uv run python -m bot run config.dry_run.json                  # the dry-run engine, in a second terminal
-uv run python -m api.dashboard                                # the spreads page on 127.0.0.1:8765, in a third
+uv run python -m api.dashboard                                # the dashboard on 127.0.0.1:8765, in a third
 ```
 
-For the book page start the dashboard with two variables: `DATABASE_URL`, the
+For the book and the entries start the dashboard with two variables: `DATABASE_URL`, the
 engine's database, and `FUNDING_API_ENGINE_CONFIG_PATH=config.dry_run.json`.
 
 The engine and the migrations take the database from the `DATABASE_URL`

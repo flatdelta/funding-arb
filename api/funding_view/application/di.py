@@ -10,6 +10,7 @@ from api.funding_view.application.interactors.get_snapshot import (
     GetFundingSnapshotInteractor,
 )
 from api.funding_view.application.interactors.get_spreads import GetSpreadsInteractor
+from api.funding_view.application.interactors.get_venue_coverage import GetVenueCoverageInteractor
 from api.funding_view.application.ports import (
     EngineRulesPort,
     FundingReaderPort,
@@ -58,6 +59,14 @@ class FundingViewProvider(Provider):
         rules: EngineRulesPort,
     ) -> GetSpreadsInteractor:
         return GetSpreadsInteractor(snapshot, prices, rules)
+
+    @provide
+    def get_venue_coverage_interactor(
+        self,
+        snapshot: GetFundingSnapshotInteractor,
+        prices: MarkPricesPort,
+    ) -> GetVenueCoverageInteractor:
+        return GetVenueCoverageInteractor(snapshot, prices)
 
     @provide
     def snapshot_prewarmer(

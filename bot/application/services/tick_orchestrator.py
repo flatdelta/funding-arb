@@ -15,6 +15,7 @@ import structlog
 
 from bot.application.ports.basis_range_reader import BasisRangeReader
 from bot.application.ports.entry_rejection_recorder import EntryRejection, EntryRejectionRecorder
+from bot.application.ports.entry_scan_writer import EntryScanWriter
 from bot.application.ports.exchange_gateway import ExchangeGateway
 from bot.application.ports.funding_simulator import FundingSimulator
 from bot.application.ports.position_repository import PositionRepository
@@ -49,6 +50,8 @@ from bot.domain.services.sizing import basis_range_size_multiplier
 from bot.domain.value_objects.money import Money, Quantity
 from bot.domain.value_objects.symbol import Exchange, ExchangePair, Symbol
 from bot.domain.value_objects.symbol_filters import combine_restrictive
+from shared.funding_math import PERIODS_8H_PER_YEAR
+from shared.json_contracts import EntryCandidate, EntryScanSnapshot
 
 
 # Timeouts - seconds
@@ -123,6 +126,9 @@ class TickReport:
     accrued_total: Decimal = Decimal(0)
     margin_alerts: list[MarginAlert] = field(default_factory=list)
     liquidations: list[LiquidationEvent] = field(default_factory=list)
+    # What became of each ranked candidate: the rule that stopped it, or
+    # ``opened``, and the venues the rule is about.
+    outcomes: dict[tuple[str, str, str], tuple[str, tuple[str, ...]]] = field(default_factory=dict)
 
     @property
     def opened_count(self) -> int:  # pragma: no cover - convenience getter for telegram render
@@ -164,6 +170,7 @@ class TickOrchestrator:
         basis_range_reader: BasisRangeReader | None = None,
         rejection_recorder: EntryRejectionRecorder | None = None,
         symbol_filters: SymbolFiltersProvider | None = None,
+        entry_scan_writer: EntryScanWriter | None = None,
     ) -> None:
         # Shared with the loop that drives the ticks. A tick that is told to
         # stop finishes what it is writing or trading and starts nothing new.
@@ -183,6 +190,8 @@ class TickOrchestrator:
         # bt-vs-live gap lives exactly in what live refused. None (tests,
         # legacy wiring) records nothing.
         self._rejection_recorder = rejection_recorder
+        # The last scan, published for the dashboard. None writes nothing.
+        self._entry_scan_writer = entry_scan_writer
         # (symbol, pair, venue, hour) already journalled as unsafe_margin.
         self._unsafe_margin_journaled: set[tuple[str, str, str, str]] = set()
         # The venues' own lot grids, read at rank time so a candidate that
@@ -428,7 +437,46 @@ class TickOrchestrator:
             open_positions = await self._positions.list_open()
             report.holding = len(open_positions)
 
+        if scan_result is not None:
+            self._publish_scan(report, scan_result, now)
         return report
+
+    def _publish_scan(self, report: TickReport, scan_result: ScanResult, now: datetime) -> None:
+        """Say why this scan opened what it opened, or nothing."""
+        if self._entry_scan_writer is None:
+            return
+        filters = self._scan.filters
+        cap = filters.max_avg_spread_3d_apr
+        candidates = []
+        for opp in scan_result.ranked:
+            key = self._candidate_key(opp)
+            outcome, venues = report.outcomes.get(key, ("not_reached", ()))
+            candidates.append(
+                EntryCandidate(
+                    symbol=key[0],
+                    long_exchange=key[1],
+                    short_exchange=key[2],
+                    score=float(opp.score.fraction),
+                    expected_net_usd=float(opp.ev_net_usd),
+                    outcome=outcome,
+                    venues=venues,
+                )
+            )
+        self._entry_scan_writer.write(
+            EntryScanSnapshot(
+                ts=now.isoformat(),
+                coins=scan_result.coins,
+                venue_pairs=scan_result.venue_pairs,
+                dropped=dict(scan_result.dropped),
+                candidates=tuple(candidates),
+                holding=report.holding,
+                max_positions=report.max_positions,
+                min_score=float(self._settings.min_entry_score),
+                min_history_hours=float(filters.min_rate_history_hours),
+                min_spread_8h=float(filters.min_avg_spread_3d_apr.fraction / PERIODS_8H_PER_YEAR),
+                max_spread_8h=None if cap is None else float(cap.fraction / PERIODS_8H_PER_YEAR),
+            )
+        )
 
     async def warm_up(self) -> None:
         """Run the funding simulator once before the first tick."""
@@ -578,7 +626,9 @@ class TickOrchestrator:
                     # The entry that was running is complete. No next one, and
                     # no top-up for an entry this process will not make.
                     return
+                candidate = self._candidate_key(opp)
                 if opp.symbol in open_symbols:
+                    report.outcomes[candidate] = ("already_held", ())
                     continue
 
                 # A candidate scoring under the entry floor cannot open:
@@ -591,9 +641,11 @@ class TickOrchestrator:
                 floor_hit = self._below_entry_floor(opp)
                 if floor_hit == "score":
                     below_min_score += 1
+                    report.outcomes[candidate] = ("score_too_low", ())
                     continue
                 if floor_hit == "expected_net":
                     below_min_net += 1
+                    report.outcomes[candidate] = ("expected_net_too_low", ())
                     continue
 
                 # The venue refused this exact candidate recently and we paid
@@ -602,6 +654,7 @@ class TickOrchestrator:
                 # refusal at the same price.
                 if self._leg_rejection_cooling(self._candidate_key(opp), now):
                     leg_reject_cooling += 1
+                    report.outcomes[candidate] = ("venue_refused_recently", ())
                     continue
 
                 # Lot reachability before the margin filter below, which moves
@@ -611,6 +664,7 @@ class TickOrchestrator:
                 lot_detail = self._lot_unreachable(opp)
                 if lot_detail is not None:
                     lot_unreachable += 1
+                    report.outcomes[candidate] = ("quantity_too_small", ())
                     structlog.get_logger().info(
                         "open_skip_lot_unreachable",
                         symbol=str(opp.symbol),
@@ -627,6 +681,7 @@ class TickOrchestrator:
                     blocked = [
                         e for e in (opp.pair.long_exchange.name, opp.pair.short_exchange.name) if e in unsafe_exchanges
                     ]
+                    report.outcomes[candidate] = ("unsafe_margin", tuple(blocked))
                     structlog.get_logger().info(
                         "open_skip_unsafe_margin",
                         symbol=str(opp.symbol),
@@ -676,6 +731,7 @@ class TickOrchestrator:
                 # Cooldown after exit (parity with backtester)
                 cooldown_until = self._cooldowns.get(str(opp.symbol))
                 if cooldown_until and now < cooldown_until:
+                    report.outcomes[candidate] = ("closed_recently", ())
                     structlog.get_logger().info(
                         "open_skip_cooldown",
                         symbol=str(opp.symbol),
@@ -687,6 +743,7 @@ class TickOrchestrator:
                 long_exch = opp.pair.long_exchange.name
                 short_exch = opp.pair.short_exchange.name
                 if exchange_counts.get(long_exch, 0) >= self._settings.max_per_exchange:
+                    report.outcomes[candidate] = ("max_per_exchange", (long_exch,))
                     structlog.get_logger().info(
                         "open_skip_max_per_exchange",
                         symbol=str(opp.symbol),
@@ -699,6 +756,7 @@ class TickOrchestrator:
                 if (
                     exchange_counts.get(short_exch, 0) >= self._settings.max_per_exchange
                 ):  # pragma: no cover - covered by long-leg branch above
+                    report.outcomes[candidate] = ("max_per_exchange", (short_exch,))
                     structlog.get_logger().info(
                         "open_skip_max_per_exchange",
                         symbol=str(opp.symbol),
@@ -712,6 +770,7 @@ class TickOrchestrator:
                 # Vol-adjusted sizing on basis_range_24h.
                 size_mult = self._compute_size_multiplier(opp)
                 if size_mult <= 0:  # pragma: no cover - basis-range gate; live-only when range exceeds cap
+                    report.outcomes[candidate] = ("price_gap_unstable", ())
                     structlog.get_logger().info(
                         "open_skipped_basis_range_zero",
                         symbol=str(opp.symbol),
@@ -763,6 +822,7 @@ class TickOrchestrator:
                     # rejection=None is a wiring fault (missing gateway), not a
                     # decision worth keeping.
                     typed = getattr(decision, "rejection", None)
+                    report.outcomes[candidate] = (typed.value if typed is not None else "failed", ())
                     if typed is not None:
                         self._note_signal_refusal(self._candidate_key(opp), typed.value, now)
                     if typed is RejectionReason.LEG_OPEN_REJECTED:
@@ -789,6 +849,7 @@ class TickOrchestrator:
                     decision, Opened
                 ):  # pragma: no cover - successful-open branch; covered indirectly by phase-open tests
                     open_symbols.add(opp.symbol)
+                    report.outcomes[candidate] = ("opened", ())
                     self._clear_leg_rejections(self._candidate_key(opp))
                     exchange_counts[long_exch] = exchange_counts.get(long_exch, 0) + 1
                     exchange_counts[short_exch] = exchange_counts.get(short_exch, 0) + 1

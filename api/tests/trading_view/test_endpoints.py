@@ -13,6 +13,7 @@ from api.api_platform.infrastructure.sqlalchemy_session import (
     build_session_factory,
 )
 from api.tests.trading_view.conftest import TEST_MODE, insert_position, insert_trade
+from api.trading_view.domain.views import _notional
 
 
 # Auth
@@ -102,6 +103,12 @@ async def test_positions_open_returns_seeded_positions(
     assert body["total"] == 1
     assert body["items"][0]["id"] == "p1"
     assert body["items"][0]["symbol"] == "BTCUSDT"
+    assert (body["items"][0]["long_leg_notional_usd"], body["items"][0]["short_leg_notional_usd"]) == (100.0, 100.0)
+
+
+def test_a_leg_without_a_fill_has_no_size() -> None:
+    assert _notional(None, 100.0) is None
+    assert _notional(-2.0, 100.0) == 200.0
 
 
 @pytest.mark.asyncio

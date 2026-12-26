@@ -10,6 +10,8 @@ from pydantic import Field
 
 from api.api_platform.presentation.dtos import ApiResponseBase
 from api.trading_view.domain.views import (
+    EntryRejectionGroup,
+    EntryRejections,
     FailedEntryFriction,
     FailedEntryGroup,
     MirrorComparisonRow,
@@ -73,6 +75,14 @@ class OpenPositionItem(ApiResponseBase):
     long_leg_price: float | None
     short_leg_quantity: float | None
     short_leg_price: float | None
+    long_leg_notional_usd: float | None = Field(
+        default=None,
+        description="Size of the long leg at its entry price. null until the leg is filled.",
+    )
+    short_leg_notional_usd: float | None = Field(
+        default=None,
+        description="See long_leg_notional_usd.",
+    )
     long_reference_price: float | None = Field(
         default=None,
         description=(
@@ -263,6 +273,8 @@ class OpenPositionItem(ApiResponseBase):
             long_leg_price=v.long_leg_price,
             short_leg_quantity=v.short_leg_quantity,
             short_leg_price=v.short_leg_price,
+            long_leg_notional_usd=v.long_leg_notional_usd,
+            short_leg_notional_usd=v.short_leg_notional_usd,
             long_reference_price=v.long_reference_price,
             short_reference_price=v.short_reference_price,
             long_current_price=v.long_current_price,
@@ -597,6 +609,53 @@ class FailedEntryFrictionResponse(ApiResponseBase):
             net_usd=a.net_usd,
             net_bound_usd=a.net_bound_usd,
             items=[FailedEntryGroupDTO.from_group(g) for g in a.items],
+        )
+
+
+class EntryRejectionItem(ApiResponseBase):
+    symbol: str
+    long_exchange: str
+    short_exchange: str
+    reason: str = Field(description="The engine's RejectionReason, or 'unsafe_margin'.")
+    venues: list[str] = Field(description="For 'unsafe_margin': the venues short of margin. Empty otherwise.")
+    times: int = Field(
+        description=(
+            "Records in the journal. The engine writes every refused attempt, but a shortage of margin "
+            "once an hour and an amount under the lot size once per start."
+        ),
+    )
+    first_at: datetime
+    last_at: datetime
+
+    @classmethod
+    def from_view(cls, v: EntryRejectionGroup) -> EntryRejectionItem:
+        return cls(
+            symbol=v.symbol,
+            long_exchange=v.long_exchange,
+            short_exchange=v.short_exchange,
+            reason=v.reason,
+            venues=list(v.venues),
+            times=v.times,
+            first_at=v.first_at,
+            last_at=v.last_at,
+        )
+
+
+class EntryRejectionsResponse(ApiResponseBase):
+    available: bool = Field(description="false: the engine's database is on a schema without the journal's view.")
+    since: datetime
+    records: int = Field(description="All records in the window, the sum of `times` over every group.")
+    total: int = Field(description="Groups in the window. `items` holds the latest 200 of them.")
+    items: list[EntryRejectionItem]
+
+    @classmethod
+    def from_view(cls, v: EntryRejections) -> EntryRejectionsResponse:
+        return cls(
+            available=v.available,
+            since=v.since,
+            records=sum(g.times for g in v.groups),
+            total=len(v.groups),
+            items=[EntryRejectionItem.from_view(g) for g in v.groups[:200]],
         )
 
 

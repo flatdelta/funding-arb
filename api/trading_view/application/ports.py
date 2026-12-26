@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Protocol
 
 from api.trading_view.domain.views import (
+    EntryRejectionGroup,
     MirrorComparisonRow,
     OpenPositionView,
     OrphanOrderRow,
@@ -68,6 +69,12 @@ class OrphanOrdersPort(Protocol):
         until: datetime,
         settled_before: datetime,
     ) -> list[OrphanOrderRow]: ...
+
+
+class EntryRejectionsPort(Protocol):
+    """The engine's journal of refused entries. ``None``: the database has no such view yet."""
+
+    async def list_groups(self, mode: str, *, since: datetime) -> list[EntryRejectionGroup] | None: ...
 
 
 class ComparisonsPort(Protocol):

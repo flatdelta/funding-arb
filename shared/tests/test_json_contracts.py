@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import orjson
 import pytest
@@ -15,6 +17,8 @@ from data_daemon.infrastructure.persistence.json_heartbeat_writer import (
 )
 from shared.json_contracts import (
     BotHeartbeatSnapshot,
+    EntryCandidate,
+    EntryScanSnapshot,
     GateStateSnapshot,
     HaltSwitchSnapshot,
     HeartbeatSnapshot,
@@ -22,6 +26,9 @@ from shared.json_contracts import (
     PreLiqSnapshot,
     bot_heartbeat_from_payload,
     bot_heartbeat_to_payload,
+    entry_scan_from_payload,
+    entry_scan_path,
+    entry_scan_to_payload,
     gate_state_from_payload,
     gate_state_to_payload,
     heartbeat_from_payload,
@@ -429,3 +436,61 @@ class TestLatestPricesContract:
         assert latest_prices_from_payload({"ts": "x", "prices": "nope"}) is None
         assert latest_prices_from_payload({"ts": "x", "prices": [42]}) is None
         assert latest_prices_from_payload({"ts": "x", "prices": [{"symbol": "A"}]}) is None
+
+
+# Entry scan
+
+
+def _entry_scan(**changes: Any) -> EntryScanSnapshot:
+    return dataclasses.replace(
+        EntryScanSnapshot(
+            ts="2026-12-26T12:00:00+00:00",
+            coins=3,
+            venue_pairs=2,
+            dropped={"tradability": 4, "low_avg_spread": 1},
+            candidates=(
+                EntryCandidate(
+                    symbol="ABCUSDT",
+                    long_exchange="aster",
+                    short_exchange="okx",
+                    score=0.61,
+                    expected_net_usd=1.5,
+                    outcome="unsafe_margin",
+                    venues=("okx",),
+                ),
+            ),
+            holding=1,
+            max_positions=6,
+            min_score=0.55,
+            min_history_hours=14.0,
+            min_spread_8h=0.00175,
+            max_spread_8h=None,
+        ),
+        **changes,
+    )
+
+
+@pytest.mark.parametrize("cap", [None, 0.0027])
+def test_entry_scan_survives_the_file(cap: float | None) -> None:
+    scan = _entry_scan(max_spread_8h=cap)
+    assert entry_scan_from_payload(json.loads(json.dumps(entry_scan_to_payload(scan)))) == scan
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        [],
+        {},
+        {"ts": "yesterday"},
+        {"dropped": [1]},
+        {"candidates": [{"symbol": "ABCUSDT", "venues": []}]},
+    ],
+)
+def test_an_entry_scan_file_of_another_shape_is_none(broken: Any) -> None:
+    payload = {**entry_scan_to_payload(_entry_scan()), **broken} if broken else broken
+    assert entry_scan_from_payload(payload) is None
+
+
+def test_the_entry_scan_file_sits_next_to_the_gate_state() -> None:
+    gate = Path("data_ccxt/bot_gate_state_dry_run.json")
+    assert entry_scan_path(gate) == Path("data_ccxt/bot_gate_state_dry_run.entry_scan.json")
