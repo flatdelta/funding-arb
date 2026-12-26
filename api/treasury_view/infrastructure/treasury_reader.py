@@ -40,26 +40,43 @@ ORDER BY created_at DESC
 LIMIT :limit
 """
 
-# Latest snapshot per venue+currency. DISTINCT ON is Postgres-specific and so
-# is this whole deployment (SQLite is FROZEN).
-_CAPITAL_LATEST_SQL = """
-SELECT DISTINCT ON (venue, currency)
-       created_at, venue, currency, total, in_margin, protected_buffer,
-       reserved, in_flight_out, reservable, degraded
-FROM v_api_treasury_capital
-ORDER BY venue, currency, created_at DESC
+# The newest snapshot of every (venue, currency), one index probe each. The
+# table grows by about 760k rows a month and holds some 20 pairs, so a DISTINCT
+# ON over all of it took seconds and kept slowing down.
+_LATEST_CAPITAL_CTE = """
+WITH RECURSIVE latest AS (
+    (SELECT created_at, venue, currency, total, in_margin, protected_buffer,
+            reserved, in_flight_out, reservable, degraded
+     FROM v_api_treasury_capital
+     ORDER BY venue DESC, currency DESC, created_at DESC
+     LIMIT 1)
+    UNION ALL
+    SELECT n.*
+    FROM latest AS prev
+    CROSS JOIN LATERAL (
+        SELECT created_at, venue, currency, total, in_margin, protected_buffer,
+               reserved, in_flight_out, reservable, degraded
+        FROM v_api_treasury_capital AS c
+        WHERE (c.venue, c.currency) < (prev.venue, prev.currency)
+        ORDER BY c.venue DESC, c.currency DESC, c.created_at DESC
+        LIMIT 1
+    ) AS n
+)
 """
+
+_CAPITAL_LATEST_SQL = f"{_LATEST_CAPITAL_CTE} SELECT * FROM latest ORDER BY venue, currency"  # noqa: S608 - constants only
 
 # Every venue id the data actually mentions - capital rows plus both sides of
 # every transfer. Derived, not hardcoded: a newly onboarded exchange appears
 # here with zero code changes.
-_VENUES_SQL = """
-SELECT venue FROM v_api_treasury_capital
+_VENUES_SQL = f"""
+{_LATEST_CAPITAL_CTE}
+SELECT venue FROM latest
 UNION
 SELECT source_venue FROM v_api_treasury_transfers
 UNION
 SELECT dest_venue FROM v_api_treasury_transfers
-"""
+"""  # noqa: S608 - constants only
 
 # The only ids that NEED a human name - our own wallets. Everything else is an
 # exchange whose id is its name.

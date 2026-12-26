@@ -1,3 +1,3 @@
 """Funding Data Daemon (v2)"""
 
-__version__ = "2.2.0"
+__version__ = "2.2.1"

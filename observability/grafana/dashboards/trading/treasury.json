@@ -98,6 +98,17 @@
           "legendFormat": "{{state}}"
         }
       ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Capital per venue",
+      "description": "The coordinator's last snapshot, in units of the venue's own stablecoin. A line that stops means no snapshot for an hour.",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 25 },
+      "datasource": { "type": "prometheus", "uid": "vm" },
+      "targets": [
+        { "refId": "A", "expr": "treasury_capital_usd{kind=\"total\"}", "legendFormat": "{{venue}} {{currency}}" }
+      ]
     }
   ]
 }

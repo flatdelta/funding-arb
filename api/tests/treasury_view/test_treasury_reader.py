@@ -27,15 +27,15 @@ async def _seed_transfer(sf, *, transfer_id: str, state: str, created_at: dateti
         await session.commit()
 
 
-async def _seed_capital(sf, *, venue: str, total: str, created_at: datetime) -> None:
+async def _seed_capital(sf, *, venue: str, total: str, created_at: datetime, currency: str = "USDT") -> None:
     async with sf() as session:
         await session.execute(
             text(
                 "INSERT INTO treasury_capital_snapshots "
                 "(created_at, venue, currency, total, in_margin, protected_buffer, reserved, in_flight_out, reservable, degraded) "
-                "VALUES (:at, :venue, 'USDT', :total, 0, 0, 0, 0, :total, false)"
+                "VALUES (:at, :venue, :currency, :total, 0, 0, 0, 0, :total, false)"
             ),
-            {"at": created_at, "venue": venue, "total": Decimal(total)},
+            {"at": created_at, "venue": venue, "currency": currency, "total": Decimal(total)},
         )
         await session.commit()
 
@@ -71,6 +71,29 @@ class TestCapital:
         by_venue = {v.venue: v for v in views}
         assert set(by_venue) == {"binance", "okx"}
         assert by_venue["binance"].total == Decimal("1100")
+
+    @pytest.mark.asyncio
+    async def test_latest_keeps_currencies_apart_and_a_venue_that_went_quiet(
+        self, treasury_reader, treasury_session_factory
+    ):
+        for venue, currency, total, at in (
+            ("self", "USDC", "1", T0),
+            ("self", "USDT", "2", T0),
+            ("self", "USDT", "3", T0 + timedelta(hours=1)),
+            ("aster", "USDT", "4", T0 + timedelta(hours=1)),
+            ("bybit", "USDT", "5", T0 - timedelta(days=90)),
+        ):
+            await _seed_capital(treasury_session_factory, venue=venue, currency=currency, total=total, created_at=at)
+
+        views = await treasury_reader.latest_capital()
+
+        assert [(v.venue, v.currency, v.total) for v in views] == [
+            ("aster", "USDT", Decimal(4)),
+            ("bybit", "USDT", Decimal(5)),
+            ("self", "USDC", Decimal(1)),
+            ("self", "USDT", Decimal(3)),
+        ]
+        assert views[1].created_at == T0 - timedelta(days=90)
 
     @pytest.mark.asyncio
     async def test_history_is_ascending_and_venue_filterable(self, treasury_reader, treasury_session_factory):

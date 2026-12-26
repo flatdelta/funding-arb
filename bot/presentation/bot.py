@@ -77,7 +77,7 @@ class TradingBot:
         # Feeds the heartbeat's phase_timeouts telemetry so watchdog trips
         # reach /bots/{mode}/health instead of living only in the logs.
         self._on_phase_timeout = on_phase_timeout
-        self._running = True
+        self._stop = orchestrator.stop
         self._started_at = datetime.now(UTC)
         self._total_opened = 0
         self._total_closed = 0
@@ -115,21 +115,10 @@ class TradingBot:
         )
 
         tick = 0
-        while self._running:
+        while not self._stop.requested:
             tick += 1
             try:
-                # Refresh tradability cache (no-op if <1h since last refresh)
-                if self._tradability is not None and hasattr(self._tradability, "maybe_refresh"):
-                    await self._tradability.maybe_refresh()
-                for refresher in self._filter_refreshers:
-                    try:
-                        await refresher.maybe_refresh()
-                    except Exception as exc:
-                        logger.warning(
-                            "filter_refresh_failed",
-                            refresher=type(refresher).__name__,
-                            error=repr(exc)[:200],
-                        )
+                await self._stop.unless_requested(self._refresh_metadata())
                 report = await self._orchestrator.execute(tick)
                 await self._handle_report(report)
                 self._consecutive_errors = 0
@@ -142,14 +131,28 @@ class TradingBot:
                         message=f"3+ consecutive tick failures (tick {tick}). Check logs.",
                     )
 
-            if self._running:
+            if not self._stop.requested:
                 # Heartbeat for Docker healthcheck
                 with contextlib.suppress(OSError):
                     self._HEARTBEAT_PATH.write_text(str(int(time.time())))
-                await asyncio.sleep(self._settings.scan_interval_sec)
+                await self._stop.sleep(self._settings.scan_interval_sec)
 
         await self._notifier.send(severity=Severity.WARNING, message="Bot stopped")
         logger.info("bot_stopped")
+
+    async def _refresh_metadata(self) -> None:
+        # Refresh tradability cache (no-op if <1h since last refresh)
+        if self._tradability is not None and hasattr(self._tradability, "maybe_refresh"):
+            await self._tradability.maybe_refresh()
+        for refresher in self._filter_refreshers:
+            try:
+                await refresher.maybe_refresh()
+            except Exception as exc:
+                logger.warning(
+                    "filter_refresh_failed",
+                    refresher=type(refresher).__name__,
+                    error=repr(exc)[:200],
+                )
 
     async def _handle_report(self, report: TickReport) -> None:
         """Log and notify based on tick results."""
@@ -293,9 +296,9 @@ class TradingBot:
         return "Scan runs automatically each tick. Use /status for current state."
 
     async def handle_pause(self) -> str:
-        self._running = False
+        self._stop.request()
         return "Bot paused. Restart container to resume."
 
     def _shutdown(self) -> None:
         logger.info("shutdown_signal")
-        self._running = False
+        self._stop.request()

@@ -154,7 +154,10 @@ services:
         GIT_REVISION: ${GIT_REVISION:-unknown}
     restart: unless-stopped
 
-    stop_grace_period: 30s
+    # A stop between ticks takes a second or two. The bot finishes an entry or
+    # an exit that is already running, and an entry may take 60 s
+    # (TIMEOUT_OPEN), so Docker must not kill it earlier.
+    stop_grace_period: 90s
     stop_signal: SIGTERM
 
     env_file:

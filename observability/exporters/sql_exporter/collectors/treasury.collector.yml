@@ -38,17 +38,14 @@ metrics:
     type: gauge
     help: >-
       Latest capital snapshot per venue+currency: the coordinator's planning projection at rest.
-    key_labels: [venue, currency, kind]
-    values: [amount]
+    # One pass, bounded by time. The coordinator writes a snapshot about every
+    # 70 seconds, so an hour is wide enough, and the created_at index answers
+    # in milliseconds.
+    key_labels: [venue, currency]
+    value_label: kind
+    values: [total, reservable]
     query: |
-      SELECT venue, currency, kind, amount FROM (
-        SELECT DISTINCT ON (venue, currency)
-               venue, currency, 'total' AS kind, total AS amount
-        FROM v_api_treasury_capital ORDER BY venue, currency, created_at DESC
-      ) t
-      UNION ALL
-      SELECT venue, currency, kind, amount FROM (
-        SELECT DISTINCT ON (venue, currency)
-               venue, currency, 'reservable' AS kind, reservable AS amount
-        FROM v_api_treasury_capital ORDER BY venue, currency, created_at DESC
-      ) r
+      SELECT DISTINCT ON (venue, currency) venue, currency, total, reservable
+      FROM v_api_treasury_capital
+      WHERE created_at >= now() - interval '1 hour'
+      ORDER BY venue, currency, created_at DESC

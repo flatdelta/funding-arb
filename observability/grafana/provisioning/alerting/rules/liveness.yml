@@ -75,6 +75,41 @@ groups:
           domain: liveness
         annotations:
           summary: "target {{ $labels.job }} is down (401, network or container)"
+      - uid: lv-sql-exporter-query-failing
+        title: "sql exporter: a query keeps failing"
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: vm
+            model:
+              refId: A
+              instant: true
+              # About 30 scrapes in 15 minutes; one slow scrape does not page.
+              expr: sum by (mode, collector, query) (increase(scrape_errors_total[15m]))
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [10]
+        labels:
+          severity: warning
+          domain: liveness
+        annotations:
+          summary: "{{ $labels.mode }}: exporter query {{ $labels.query }} keeps failing, its metric is gone"
       - uid: lv-daemon-heartbeat-lost
         title: "daemon: heartbeat not updated for 3m"
         condition: B

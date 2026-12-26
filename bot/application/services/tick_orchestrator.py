@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from functools import partial
 
 import structlog
 
@@ -20,6 +21,7 @@ from bot.application.ports.position_repository import PositionRepository
 from bot.application.ports.symbol_filters import SymbolFiltersProvider
 from bot.application.services.funding_economics import top_up_is_uneconomic
 from bot.application.services.margin_monitor import LiquidationEvent, MarginAlert, MarginMonitor
+from bot.application.services.stop_signal import StopSignal
 from bot.application.settings import AppSettings
 from bot.application.use_cases.accrue_funding import AccrueFundingUseCase
 from bot.application.use_cases.close_position import (
@@ -56,6 +58,7 @@ TIMEOUT_OPEN = 60
 TIMEOUT_SIMULATE = 30
 TIMEOUT_ACCRUE = 30
 TIMEOUT_EVALUATE = 120
+TIMEOUT_WARM_UP = 600
 
 
 # Report types
@@ -162,6 +165,9 @@ class TickOrchestrator:
         rejection_recorder: EntryRejectionRecorder | None = None,
         symbol_filters: SymbolFiltersProvider | None = None,
     ) -> None:
+        # Shared with the loop that drives the ticks. A tick that is told to
+        # stop finishes what it is writing or trading and starts nothing new.
+        self.stop = StopSignal()
         self._settings = settings
         self._scan = scan_uc
         self._open = open_uc
@@ -393,27 +399,28 @@ class TickOrchestrator:
         now = self._clock_now()
 
         # Simulate funding (dry-run)
-        await self._phase_simulate(report)
+        await self.stop.unless_requested(self._phase_simulate(report))
 
-        # Accrue funding
-        await self._phase_accrue(report)
+        # These write to the book or trade, so a stop lets the running one
+        # finish and skips the rest.
+        for phase in (
+            # Accrue funding
+            partial(self._phase_accrue, report),
+            # Liquidation detection (per-leg margin check)
+            partial(self._phase_liquidation_check, report, now),
+            # Evaluate exits + close (frees slots for phase 7)
+            partial(self._phase_evaluate_and_close, report, now),
+            # Margin monitoring
+            partial(self._phase_margin_check, report),
+        ):
+            if not self.stop.requested:
+                await phase()
 
-        # Liquidation detection (per-leg margin check)
-        await self._phase_liquidation_check(report, now)
-
-        # Evaluate exits + close (frees slots for phase 7)
-        await self._phase_evaluate_and_close(report, now)
-
-        # Margin monitoring
-        await self._phase_margin_check(report)
-
-        # Scan
-        scan_result = await self._phase_scan(report)
+        # Scan. Reads only, and it can run for minutes.
+        scan_result = await self.stop.unless_requested(self._phase_scan(report))
 
         # Open (uses slots freed in phase 4)
-        if (
-            scan_result is not None and scan_result.ranked
-        ):  # pragma: no cover - happy path covered; scan_result-None branch is the error case
+        if scan_result is not None and scan_result.ranked and not self.stop.requested:
             await self._phase_open(report, scan_result, now)
 
         # Compute final holding count
@@ -422,6 +429,18 @@ class TickOrchestrator:
             report.holding = len(open_positions)
 
         return report
+
+    async def warm_up(self) -> None:
+        """Run the funding simulator once before the first tick."""
+        log = structlog.get_logger()
+        clock = asyncio.get_running_loop().time
+        started = clock()
+        try:
+            await asyncio.wait_for(self._funding_simulator.tick(), timeout=TIMEOUT_WARM_UP)
+        except Exception as exc:
+            log.warning("funding_warm_up_failed", error=repr(exc)[:200])
+        else:
+            log.info("funding_warm_up_done", seconds=round(clock() - started, 1))
 
     def _compute_size_multiplier(self, opp: ScoredOpportunity) -> Decimal:
         """Vol-adjusted sizing on pre-entry 24h basis range."""
@@ -555,6 +574,10 @@ class TickOrchestrator:
             leg_reject_cooling = 0
             lot_unreachable = 0
             for opp in scan_result.ranked:
+                if self.stop.requested:
+                    # The entry that was running is complete. No next one, and
+                    # no top-up for an entry this process will not make.
+                    return
                 if opp.symbol in open_symbols:
                     continue
 
@@ -939,9 +962,17 @@ class TickOrchestrator:
 
     async def _phase_evaluate_and_close(self, report: TickReport, now: datetime) -> None:
         try:
-            eval_result = await asyncio.wait_for(self._evaluate.execute(), timeout=TIMEOUT_EVALUATE)
+            # The evaluation reads quotes and may take up to its timeout, which
+            # is longer than the container's grace period.
+            eval_result = await self.stop.unless_requested(
+                asyncio.wait_for(self._evaluate.execute(), timeout=TIMEOUT_EVALUATE)
+            )
+            if eval_result is None:
+                return
 
             for ev in eval_result.evaluations:
+                if self.stop.requested:
+                    return  # the next process evaluates the rest again
                 if not ev.decision.should_exit:
                     continue
                 if ev.decision.reason is None:  # pragma: no cover - decision-without-reason guard

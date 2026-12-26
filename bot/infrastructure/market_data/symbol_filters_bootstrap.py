@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence, Sized
 from typing import TYPE_CHECKING, Any, cast
 
@@ -86,10 +87,12 @@ class SymbolFiltersBootstrap:
 
     async def close(self) -> None:
         """Close all clients owned by this service."""
-        for client in self._owned_ccxt_clients:
-            try:
-                await client.close()
-            except Exception as exc:
+        # Each close() sleeps 0.25 s inside ccxt, so not one after another.
+        outcomes = await asyncio.gather(
+            *(client.close() for client in self._owned_ccxt_clients), return_exceptions=True
+        )
+        for exc in outcomes:
+            if isinstance(exc, Exception):
                 logger.warning(
                     "ccxt_filter_client_close_failed",
                     exc_type=type(exc).__name__,

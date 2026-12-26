@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from types import ModuleType
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -254,6 +255,21 @@ class TestClose:
 
         c1.close.assert_awaited_once()
         c2.close.assert_awaited_once()  # Second client still closed despite first's error.
+
+    @pytest.mark.asyncio
+    async def test_clients_close_together(self, filters_provider: InMemorySymbolFiltersProvider) -> None:
+        """ccxt sleeps 0.25 s in every close(); one after another they took 11 s of the container's
+        grace period.
+        """
+        bootstrap = _bootstrap(filters_provider=filters_provider, registry=GatewayRegistry({}), exchanges=[])
+        all_closing = asyncio.Barrier(3)
+        for _ in range(3):
+            client = MagicMock()
+            client.close = AsyncMock(side_effect=all_closing.wait)
+            bootstrap._owned_ccxt_clients.append(client)
+
+        # In turn, the first close would wait for the other two for ever.
+        await asyncio.wait_for(bootstrap.close(), timeout=5)
 
     @pytest.mark.asyncio
     async def test_close_with_no_clients(self, filters_provider: InMemorySymbolFiltersProvider) -> None:

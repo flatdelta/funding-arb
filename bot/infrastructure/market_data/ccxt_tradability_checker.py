@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -149,9 +149,7 @@ class CcxtTradabilityChecker:
 
     async def close(self) -> None:
         """Close all cached CCXT clients."""
-        for name, client in self._clients.items():
-            with contextlib.suppress(Exception):
-                await client.close()
-                logger.debug("ccxt_client_closed", exchange=name)
+        # Each close() sleeps 0.25 s inside ccxt, so not one after another.
+        await asyncio.gather(*(client.close() for client in self._clients.values()), return_exceptions=True)
         self._clients.clear()
         self._loaded_exchanges.clear()

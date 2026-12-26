@@ -57,6 +57,17 @@ def test_every_from_clause_names_a_contract_view() -> None:
             )
 
 
+def test_a_query_over_the_capital_snapshots_is_bounded_by_time() -> None:
+    """The table only grows."""
+    capital = [(name, q) for name, q in _collector_queries() if "v_api_treasury_capital" in q]
+
+    assert capital
+    for name, query in capital:
+        reads = len(re.findall(r"\bFROM\s+v_api_treasury_capital\b", query, re.IGNORECASE))
+        bounds = len(re.findall(r"\bcreated_at\s*>=\s*now\(\)\s*-\s*interval\b", query, re.IGNORECASE))
+        assert reads == bounds, f"{name}: {reads} reads of the snapshots, {bounds} of them bounded by created_at"
+
+
 def test_every_referenced_column_exists_in_the_view_ddl() -> None:
     """Word-level check: any identifier the query uses that looks like a column must appear in the DDL
     of some view it reads.

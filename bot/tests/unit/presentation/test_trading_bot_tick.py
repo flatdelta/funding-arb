@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
+from bot.application.services.stop_signal import StopSignal
 from bot.application.services.tick_orchestrator import TickOrchestrator
 from bot.application.use_cases.accrue_funding import AccrueFundingUseCase
 from bot.application.use_cases.close_position import ClosePositionUseCase
@@ -584,7 +586,7 @@ async def test_phase_timeout_reaches_heartbeat_recorder():
     recorded: list[str] = []
     bot = TradingBot(
         settings=_app_settings(),
-        orchestrator=None,  # _handle_report never touches the orchestrator
+        orchestrator=SimpleNamespace(stop=StopSignal()),  # _handle_report never ticks it
         positions=FakePositionRepository(),
         notifier=FakeNotifier(),
         on_phase_timeout=recorded.append,
@@ -609,7 +611,7 @@ async def test_phase_timeout_hook_optional():
 
     bot = TradingBot(
         settings=_app_settings(),
-        orchestrator=None,
+        orchestrator=SimpleNamespace(stop=StopSignal()),
         positions=FakePositionRepository(),
         notifier=FakeNotifier(),
     )

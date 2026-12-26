@@ -80,7 +80,8 @@ services:
       - ../examples/config.dry_run.example.json:/app/config.dry_run.json:ro
       - ../config_treasury_routes.json:/app/config_treasury_routes.json:ro
       - ../config_treasury.json:/app/config_treasury.json:ro
-    stop_grace_period: 30s
+    # An entry that has started may take 60 s, and a stop lets it finish.
+    stop_grace_period: 90s
     depends_on:
       setup:
         condition: service_completed_successfully

@@ -2,8 +2,10 @@
 
 import asyncio
 import contextlib
+import logging
 import os
-from typing import TYPE_CHECKING, cast
+import sys
+from typing import TYPE_CHECKING, Any, cast
 
 import click
 import structlog
@@ -28,6 +30,13 @@ def cli() -> None:
 def run(config_path: str) -> None:
     """Start the trading bot."""
     asyncio.run(_run(config_path))
+    # A clean stop: the loops, the gateways and the database are closed. What
+    # is left is the interpreter freeing the rate tape object by object, and
+    # with 6 GB of it that took 47 s.
+    logging.shutdown()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 async def _run(config_path: str) -> None:
@@ -152,9 +161,10 @@ async def _run(config_path: str) -> None:
 
         heartbeat_uc = await container.get(WriteBotHeartbeatUseCase)
 
+        orchestrator = await container.get(TickOrchestrator)
         bot = TradingBot(
             settings=settings,
-            orchestrator=await container.get(TickOrchestrator),
+            orchestrator=orchestrator,
             positions=await container.get(PositionRepository),
             notifier=await container.get(Notifier),
             tradability=tradability,
@@ -220,10 +230,14 @@ async def _run(config_path: str) -> None:
             notifier=notifier,
             interval_sec=settings.bot_heartbeat_write_interval_sec,
         )
+        # The warm-up blocks the event loop while it reads the tape. A loop that
+        # opened a database connection just before that lost it to the connect
+        # timeout, so only the heartbeat, which needs no database, starts first.
+        heartbeat_task = asyncio.create_task(heartbeat_loop.run(), name="bot_heartbeat_loop")
+        await orchestrator.warm_up()
         reconcile_task = asyncio.create_task(reconcile_loop.run(), name="reconcile_loop")
         margin_task = asyncio.create_task(margin_loop.run(), name="margin_loop")
         gate_state_task = asyncio.create_task(gate_state_loop.run(), name="gate_state_loop")
-        heartbeat_task = asyncio.create_task(heartbeat_loop.run(), name="bot_heartbeat_loop")
 
         # Daily PnL report - only when both Telegram and the cron are enabled.
         # The notifier port is whatever DI wired (LogNotifier in dry-run,
@@ -363,13 +377,16 @@ async def _run(config_path: str) -> None:
                 with contextlib.suppress(asyncio.CancelledError):
                     await tg_task
     finally:
-        for resource in _closeables:
-            if hasattr(resource, "close"):
-                try:
-                    await resource.close()
-                    logger.debug("resource_closed", resource=type(resource).__name__)
-                except Exception as exc:
-                    logger.warning("resource_close_failed", resource=type(resource).__name__, error=repr(exc))
+        # Together, not in turn: a ccxt client sleeps 0.25 s in its close(),
+        # and there are about 45 of them.
+        async def _close(resource: Any) -> None:
+            try:
+                await resource.close()
+                logger.debug("resource_closed", resource=type(resource).__name__)
+            except Exception as exc:
+                logger.warning("resource_close_failed", resource=type(resource).__name__, error=repr(exc))
+
+        await asyncio.gather(*(_close(r) for r in _closeables if hasattr(r, "close")))
 
         await container.close()
         logger.info("container_closed")
