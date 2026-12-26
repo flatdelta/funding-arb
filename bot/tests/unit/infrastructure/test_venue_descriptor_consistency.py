@@ -24,5 +24,6 @@ def test_descriptor_matches_profile_facts() -> None:
         assert desc.ccxt_class_id == profile.ccxt_class_id, name
         assert desc.is_dex == profile.is_dex, name
         assert desc.fixed_funding_interval_hours == profile.fixed_funding_interval_hours, name
+        assert desc.default_taker_fee == profile.default_taker_fee, name
         profile_usdc = profile.to_ccxt_symbol("BTCUSDT").endswith("USDC:USDC")
         assert desc.settles_in_usdc == profile_usdc, name

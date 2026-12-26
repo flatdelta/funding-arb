@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117">
+<title>Funding spreads</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#spreads">Skip to the table</a>
+
+<header>
+  <p class="brand" translate="no"><img src="mark.svg" alt="" width="28" height="20">funding-arb</p>
+  <h1>Funding spreads</h1>
+  <p class="lead">For every coin listed on two or more venues: long where funding is lowest, short where it is highest.</p>
+  <div class="status"><span id="status" role="status">Reading the collected rates…</span> <span id="freshness"></span></div>
+  <div id="history" class="history" hidden>
+    <progress id="history-bar" max="1" value="0" aria-describedby="history-text"></progress>
+    <span id="history-text"></span>
+  </div>
+</header>
+
+<main>
+  <form id="filters" class="filters" autocomplete="off">
+    <label class="field">Coin
+      <input id="search" name="q" type="search" placeholder="BTC…" spellcheck="false" autocapitalize="characters">
+    </label>
+    <label class="check"><input id="dex" name="dex" type="checkbox"> Only DEX to CEX pairs, the engine's default</label>
+    <details id="venues">
+      <summary>Venues: <span id="venues-count">all</span></summary>
+      <fieldset>
+        <legend>Compare only these venues</legend>
+        <div id="venue-list" class="venue-list"></div>
+        <button type="button" id="venues-all">Select all</button>
+      </fieldset>
+    </details>
+  </form>
+
+  <div id="message" class="message" hidden>
+    <h2 id="message-title"></h2>
+    <p id="message-text"></p>
+    <button type="button" id="message-action" hidden></button>
+  </div>
+
+  <div id="spreads" class="table" tabindex="-1" hidden>
+    <!-- Roles are spelled out because the phone layout changes `display`,
+         and browsers then stop treating the elements as a table. -->
+    <table role="table">
+      <caption>Rates are percent of the position per 8 hours, whatever the venue's own interval.</caption>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader" class="coin" data-hint="about-coin"><button type="button"><span>Coin</span></button></th>
+          <th scope="col" role="columnheader" data-hint="about-long"><button type="button"><span>Long on</span></button></th>
+          <th scope="col" role="columnheader" data-hint="about-venues"><button type="button"><span>All venues</span><small>lowest rate to highest</small></button></th>
+          <th scope="col" role="columnheader" data-hint="about-short"><button type="button"><span>Short on</span></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-spread" data-sort="spread_8h"><button type="button"><span>Spread</span><small>% per 8 h</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-average" data-sort="avg_spread_8h"><button type="button"><span>Average</span><small id="average-window">% per 8 h</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-payback" data-sort="hours_to_cover_fees"><button type="button"><span>Fees paid back in</span><small>hours</small></button></th>
+          <th scope="col" role="columnheader" class="num" data-hint="about-gap" data-sort="price_gap"><button type="button"><span>Price gap</span><small>short over long, %</small></button></th>
+        </tr>
+      </thead>
+      <tbody id="rows" role="rowgroup"></tbody>
+    </table>
+  </div>
+  <button type="button" id="more" class="more" hidden></button>
+</main>
+
+<footer>
+  <h2>How to read this</h2>
+  <!-- The column headers show these same texts as hints; see addHints in app.js. -->
+  <dl>
+    <div><dt>Coin</dt><dd id="about-coin">The ticker, and how many venues have a current rate for it. Click a coin to see all of them with their prices and fees.</dd></div>
+    <div><dt>Long on</dt><dd id="about-long">The venue with the lowest rate now. Where the rate is negative, a long position receives funding.</dd></div>
+    <div><dt>Short on</dt><dd id="about-short">The venue with the highest rate now. Where the rate is positive, a short position receives funding.</dd></div>
+    <div><dt>All venues</dt><dd id="about-venues">Each mark is a venue: the lowest rate at the left end, the highest at the right, the others in proportion. Every row has its own scale, so compare marks within a row, not between rows.
+      <span class="key"><span><i class="dot is-long"></i>long</span> <span><i class="dot is-short"></i>short</span> <span><i class="dot"></i>other venues</span> <span><i class="zero"></i>zero rate</span></span></dd></div>
+    <div><dt>Spread</dt><dd id="about-spread">The short venue's rate minus the long venue's, from the latest sample and before any cost. The widest ones are often spikes: compare them with the average.</dd></div>
+    <div><dt>Average</dt><dd id="about-average">The spread of the same two venues over the history collected here, 72 hours at most.</dd></div>
+    <div><dt>Fees paid back in</dt><dd id="about-payback">Hours the average spread takes to cover the taker fees for opening and closing both legs. "Never" means the average pays nothing. Slippage and transfers between venues are not in it.</dd></div>
+    <div><dt>Price gap</dt><dd id="about-gap">The price on the short venue against the price on the long one. Positive means the short side is the more expensive one. Venues more than 5% apart are not paired: that is usually another asset under the same ticker.</dd></div>
+    <div><dt>Left out</dt><dd id="left-out">Rates older than 45 minutes, and pairs whose prices are more than 5% apart.</dd></div>
+  </dl>
+</footer>
+
+<template id="row">
+  <tr class="row" role="row">
+    <th scope="row" role="rowheader" class="coin"><button type="button" class="toggle" aria-expanded="false"><span class="name" translate="no"></span><small class="count"></small></button></th>
+    <td role="cell" class="leg long" data-label="Long on"></td>
+    <td role="cell" class="strip-cell" data-label="Venues"><div class="strip" role="img"></div></td>
+    <td role="cell" class="leg short" data-label="Short on"></td>
+    <td role="cell" class="num spread" data-label="Spread"></td>
+    <td role="cell" class="num average" data-label="Average"></td>
+    <td role="cell" class="num cover" data-label="Fees paid back in, hours"></td>
+    <td role="cell" class="num gap" data-label="Price gap, %"></td>
+  </tr>
+</template>
+</body>
+</html>

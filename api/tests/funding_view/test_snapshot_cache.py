@@ -23,6 +23,8 @@ def _make_view(symbol: str = "X") -> FundingSnapshotView:
         predicted_rate=None,
         avg_3d_apr=0.0,
         samples_3d=0,
+        avg_rate_8h=0.0,
+        first_timestamp=datetime(2026, 5, 1, tzinfo=UTC),
     )
 
 

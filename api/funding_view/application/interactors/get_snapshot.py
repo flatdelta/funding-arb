@@ -77,6 +77,8 @@ class GetFundingSnapshotInteractor:
                 predicted_rate=a.predicted_rate_latest,
                 avg_3d_apr=a.avg_rate_8h * PERIODS_8H_PER_YEAR,
                 samples_3d=a.samples,
+                avg_rate_8h=a.avg_rate_8h,
+                first_timestamp=a.first_timestamp,
             )
             for a in aggregates
             if (sym_set is None or a.symbol in sym_set) and (ex_set is None or a.exchange in ex_set)

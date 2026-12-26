@@ -36,11 +36,13 @@ flowchart LR
     db[("PostgreSQL")]
     guardian["guardian<br/>venues vs database"]
     api["REST API"]
+    dashboard["local dashboard<br/>funding spreads"]
     backtester["backtester"]
     executor["transfer executor<br/>(not included)"]
 
     venues -- public data --> daemon --> store --> engine
     store --> backtester
+    store --> dashboard
     engine -- orders --> venues
     engine <--> db
     guardian -- reads positions --> venues
@@ -57,7 +59,7 @@ flowchart LR
 | `data_daemon/` | Market-data collection: funding rates, price history, latest marks and order-book depth under per-venue request budgets, stored as Parquet. |
 | `guardian/` | Independent exposure guardian. See [Modes and terms](#modes-and-terms). |
 | `treasury/` | Capital model: transfer policy, cheapest-path search over a table of lanes between venues, the persistence schema and the funding-intent contract the engine writes to. |
-| `api/` | REST API for dashboards: positions, PnL, capital snapshots, movements, shadow comparisons, health. |
+| `api/` | REST API for dashboards: positions, PnL, capital snapshots, movements, shadow comparisons, health. Also the local dashboard with funding spreads across venues (`python -m api.dashboard`). |
 | `shared/` | Cross-process contracts: market-data schema, heartbeats, logging, venue descriptors. |
 | `observability/` | VictoriaMetrics, VictoriaLogs, Alloy and Grafana with dashboards and alert rules. |
 | `deployment/` | Dockerfile and Docker Compose projects. |
@@ -114,12 +116,32 @@ docker compose -f deployment/docker-compose.quickstart.yml up --build
 ```
 
 This builds the image and starts PostgreSQL, a one-shot setup step (the lanes
-table and the database schema), the data daemon and the engine in dry-run on
-the example config. It publishes no ports and uses its own Compose project and
+table and the database schema), the data daemon, the engine in dry-run on the
+example config and the local dashboard. It uses its own Compose project and
 volumes. The first build takes a few minutes.
 
 A minute or two after the start the daemon has a funding sample from every
-venue it can reach. In a second terminal:
+venue it can reach. Open <http://127.0.0.1:8765>:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/spreads-dark.png">
+    <img src=".github/assets/spreads-light.png" alt="Funding spreads page: for each coin the venue to be long on, the venue to be short on, the spread now and its average" width="880">
+  </picture>
+</p>
+
+Each row is a coin: the venue with the lowest funding rate, the venue with the
+highest, and the rates of all the others between them. The page also shows the
+average of the same spread over the collected history, up to 72 hours, and how
+many hours that average takes to cover the taker fees. It ranks rates and does
+not say which pairs are worth trading: most wide spreads are short spikes.
+The averages in the screenshot cover the full 72 hours; on a fresh install they
+start from the first sample.
+
+The page has no login and is published on `127.0.0.1` only. If port 8765 is
+taken, set `DASHBOARD_PORT` before `docker compose up`.
+
+To see what the daemon has collected per venue, in a second terminal:
 
 ```bash
 docker compose -f deployment/docker-compose.quickstart.yml exec daemon \
@@ -167,6 +189,7 @@ uv run alembic upgrade head                                   # engine schema
 
 uv run python -m data_daemon --config config_daemon.json      # collect market data (keep it running)
 uv run python -m bot run config.dry_run.json                  # the dry-run engine, in a second terminal
+uv run python -m api.dashboard                                # the spreads page on 127.0.0.1:8765, in a third
 ```
 
 The engine and the migrations take the database from the `DATABASE_URL`

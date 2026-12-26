@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -29,3 +30,21 @@ class SnapshotCachePort(Protocol):
         exchanges: Iterable[str] | None,
         avg_window_hours: int,
     ) -> str | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class EngineRules:
+    """What the spreads view quotes from the engine's config."""
+
+    taker_fees: Mapping[str, float] = field(default_factory=dict)
+    min_rate_history_hours: float | None = None
+
+
+class EngineRulesPort(Protocol):
+    def current(self) -> EngineRules: ...
+
+
+class MarkPricesPort(Protocol):
+    def latest(self) -> Mapping[tuple[str, str], float]:
+        """Current price by ``(exchange, symbol)``; a missing key is unknown."""
+        ...

@@ -41,6 +41,7 @@ class ParquetFundingReader:
             .group_by(["symbol", "exchange"])
             .agg(
                 pl.col("timestamp").last().alias("ts_last"),
+                pl.col("timestamp").first().alias("ts_first"),
                 pl.col("rate").last().alias("rate_last"),
                 pl.col("rate_8h").last().alias("rate_8h_last"),
                 pl.col("interval_hours").last().alias("iv_last"),
@@ -65,6 +66,7 @@ class ParquetFundingReader:
                 predicted_rate_latest=(float(row["pred_last"]) if row["pred_last"] is not None else None),
                 avg_rate_8h=float(row["rate_8h_avg"]),
                 samples=int(row["samples"]),
+                first_timestamp=row["ts_first"],
             )
             for row in agg.iter_rows(named=True)
         ]

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,20 +10,17 @@ from typing import NamedTuple
 
 import polars as pl
 
-from shared.json_contracts import latest_prices_from_payload
+from api.api_platform.infrastructure.price_snapshot import (
+    SNAPSHOT_FILENAME,
+    PricePoint,
+    coerce_utc,
+    read_price_snapshot,
+)
 from shared.market_data_schema import PRICES_HOURLY_PYARROW_SCHEMA, scan_dataset
 from shared.position_pnl import basis_leg_pnl
 
 
 _LOOKBACK_HOURS = 48
-_SNAPSHOT_FRESH_SEC = 300
-
-
-class PricePoint(NamedTuple):
-    """Latest price plus the daemon timestamp it was published at."""
-
-    price: float
-    updated_at: datetime
 
 
 class _CacheEntry(NamedTuple):
@@ -71,37 +67,7 @@ class LatestPricesReader:
 
     def _snapshot_overlay(self) -> Mapping[tuple[str, str], PricePoint]:
         """The daemon's 60s snapshot, or {} when stale/missing/malformed."""
-        path = self._root.parent / "latest_prices.json"
-        try:
-            age = datetime.now(UTC).timestamp() - path.stat().st_mtime
-        except OSError:
-            return {}
-        if age > _SNAPSHOT_FRESH_SEC:
-            return {}
-        try:
-            payload = json.loads(path.read_text())
-        except OSError, json.JSONDecodeError:
-            return {}
-        snapshot = latest_prices_from_payload(payload)
-        if snapshot is None:
-            return {}
-        try:
-            fallback_ts = datetime.fromisoformat(snapshot.ts)
-        except ValueError:
-            return {}
-        out: dict[tuple[str, str], PricePoint] = {}
-        for entry in snapshot.prices:
-            if entry.price <= 0:
-                continue
-            updated = fallback_ts
-            if entry.price_time is not None:
-                try:
-                    updated = datetime.fromisoformat(entry.price_time)
-                except ValueError:  # pragma: no cover - contract emits isoformat
-                    updated = fallback_ts
-            key = (entry.exchange.strip().lower(), entry.symbol.strip().upper())
-            out[key] = PricePoint(price=float(entry.price), updated_at=_coerce_utc(updated))
-        return out
+        return read_price_snapshot(self._root.parent / SNAPSHOT_FILENAME)
 
     def _read(self, files: frozenset[Path], cutoff: datetime) -> Mapping[tuple[str, str], PricePoint]:
         df = (
@@ -124,7 +90,7 @@ class LatestPricesReader:
             # didn't supply one (price_time null) or the fragment predates the
             # column (missing_columns="insert" fills it null).
             raw_price_time = row["price_time"]
-            updated_at = _coerce_utc(raw_price_time if raw_price_time is not None else row["timestamp"])
+            updated_at = coerce_utc(raw_price_time if raw_price_time is not None else row["timestamp"])
             key = (str(row["exchange"]).strip().lower(), str(row["symbol"]).strip().upper())
             prices[key] = PricePoint(price=price, updated_at=updated_at)
         return prices
@@ -142,17 +108,6 @@ def _files_for_window(root: Path, cutoff: datetime) -> frozenset[Path]:
             continue
         matched.update(partition_dir.glob("*.parquet"))
     return frozenset(matched)
-
-
-def _coerce_utc(value: object) -> datetime:
-    """Polars hands back tz-aware datetimes for the parquet ``timestamp`` column; normalise to UTC and
-    treat naive as UTC defensively.
-    """
-    if isinstance(value, datetime):
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-    return datetime.fromisoformat(str(value)).replace(
-        tzinfo=UTC
-    )  # pragma: no cover - defensive; polars yields datetime
 
 
 def lookup_price(

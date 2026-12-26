@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +35,12 @@ class VenueDescriptor:
     bot profile field of the same name.
     """
 
+    default_taker_fee: Decimal
+    """Taker fee of the venue's entry tier, as a fraction of the notional. The profile's
+    ``default_taker_fee`` is what the engine charges when a config names no rate; the api needs the
+    same number to put a cost next to a spread and must not import the bot.
+    """
+
     @property
     def quote_currency(self) -> str:
         """``"USDC"`` for USDC-settled venues, else ``"USDT"``."""
@@ -53,6 +60,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="apex",
         settles_in_usdc=False,
         fixed_funding_interval_hours=1,
+        default_taker_fee=Decimal("0.0002"),
     ),
     # aster has a CCXT entry (used for public quotes via CcxtPublicQuoteSource),
     # but live trading routes through the native V3 EIP-712 gateway, not CCXT.
@@ -62,6 +70,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="aster",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.00045"),
     ),
     "backpack": VenueDescriptor(
         name="backpack",
@@ -69,6 +78,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="backpack",
         settles_in_usdc=True,
         fixed_funding_interval_hours=1,
+        default_taker_fee=Decimal("0.0005"),
     ),
     "binance": VenueDescriptor(
         name="binance",
@@ -76,6 +86,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="binanceusdm",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0004"),
     ),
     "bingx": VenueDescriptor(
         name="bingx",
@@ -83,6 +94,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="bingx",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0005"),
     ),
     "bitget": VenueDescriptor(
         name="bitget",
@@ -90,6 +102,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="bitget",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0006"),
     ),
     "bybit": VenueDescriptor(
         name="bybit",
@@ -97,6 +110,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="bybit",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.00055"),
     ),
     # dydx (v4 Cosmos appchain perp DEX): dry_run scan only. Funding from the
     # daemon parquet (DydxSource, v4 indexer REST, hourly nextFundingRate ->
@@ -107,6 +121,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="dydx",
         settles_in_usdc=True,
         fixed_funding_interval_hours=1,
+        default_taker_fee=Decimal("0.0005"),
     ),
     # extended (x10 / StarkNet perp DEX): dry_run scan only. The only venue with
     # no ccxt class - ccxt_class_id=None.
@@ -116,6 +131,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id=None,
         settles_in_usdc=True,
         fixed_funding_interval_hours=1,
+        default_taker_fee=Decimal("0.0004"),
     ),
     # edgex (StarkEx perp DEX): dry_run scan only. No ccxt class (like extended)
     # - quotes/tradability/filters via the native EdgexPublicClient adapter.
@@ -125,6 +141,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id=None,
         settles_in_usdc=True,
         fixed_funding_interval_hours=4,
+        default_taker_fee=Decimal("0.00038"),
     ),
     "coinw": VenueDescriptor(
         name="coinw",
@@ -132,6 +149,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id=None,
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0006"),
     ),
     "gate": VenueDescriptor(
         name="gate",
@@ -139,6 +157,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="gate",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0005"),
     ),
     "htx": VenueDescriptor(
         name="htx",
@@ -146,6 +165,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="htx",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0004"),
     ),
     # hyperliquid has a CCXT class (public quotes / dry-run); live trading uses
     # the native HyperliquidGateway, not CCXT. USDC-settled, hourly funding.
@@ -155,6 +175,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="hyperliquid",
         settles_in_usdc=True,
         fixed_funding_interval_hours=1,
+        default_taker_fee=Decimal("0.000432"),
     ),
     "kucoin": VenueDescriptor(
         name="kucoin",
@@ -162,6 +183,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="kucoinfutures",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0006"),
     ),
     "lighter": VenueDescriptor(
         name="lighter",
@@ -169,6 +191,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="lighter",
         settles_in_usdc=True,
         fixed_funding_interval_hours=1,
+        default_taker_fee=Decimal("0"),
     ),
     # mexc: CEX, dry_run scan only. Daemon collects funding/prices/OI via
     # MexcCexSource (bulk fetch_tickers info.fundingRate - ccxt has no bulk
@@ -180,6 +203,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="mexc",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0002"),
     ),
     "okx": VenueDescriptor(
         name="okx",
@@ -187,6 +211,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="okx",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0005"),
     ),
     # pacifica (Solana order-book perp DEX): dry_run scan only. Funding from
     # the daemon parquet (PacificaDexSource, true hourly rate).
@@ -196,6 +221,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="pacifica",
         settles_in_usdc=True,
         fixed_funding_interval_hours=1,
+        default_taker_fee=Decimal("0.0004"),
     ),
     "phemex": VenueDescriptor(
         name="phemex",
@@ -203,6 +229,7 @@ VENUES: dict[str, VenueDescriptor] = {
         ccxt_class_id="phemex",
         settles_in_usdc=False,
         fixed_funding_interval_hours=None,
+        default_taker_fee=Decimal("0.0006"),
     ),
 }
 

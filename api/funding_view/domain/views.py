@@ -19,6 +19,8 @@ class FundingSnapshotView:
     predicted_rate: float | None
     avg_3d_apr: float | None
     samples_3d: int
+    avg_rate_8h: float
+    first_timestamp: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,3 +36,4 @@ class FundingAggregate:
     predicted_rate_latest: float | None
     avg_rate_8h: float
     samples: int
+    first_timestamp: datetime

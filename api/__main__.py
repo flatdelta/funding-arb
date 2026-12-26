@@ -15,7 +15,7 @@ from api.capital_view.application.di import CapitalViewProvider
 from api.capital_view.presentation.router import capital_router
 from api.funding_view.application.di import FundingViewProvider
 from api.funding_view.infrastructure.snapshot_prewarmer import SnapshotPrewarmer
-from api.funding_view.presentation.router import funding_router
+from api.funding_view.presentation.router import funding_router, spreads_router
 from api.system_view.application.di import SystemViewProvider
 from api.system_view.presentation.router import system_bot_router, system_global_router
 from api.trading_view.application.di import TradingViewProvider
@@ -26,6 +26,7 @@ from api.treasury_view.presentation.router import treasury_router
 
 def _register_funding_view(app: FastAPI, container: AsyncContainer) -> None:
     app.include_router(funding_router)
+    app.include_router(spreads_router)
 
     async def _start_prewarmer() -> Callable[[], Awaitable[None]]:
         prewarmer = await container.get(SnapshotPrewarmer)

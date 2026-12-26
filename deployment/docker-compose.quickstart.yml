@@ -1,5 +1,6 @@
-# One-command dry-run: PostgreSQL, the data daemon and the dry-run engine on
-# the example config. No credentials, no .env file, no host ports.
+# One-command dry-run: PostgreSQL, the data daemon, the dry-run engine on the
+# example config and a local page with the funding spreads. No credentials and
+# no .env file. The one published port is the page's, on 127.0.0.1 only.
 #
 #   docker compose -f deployment/docker-compose.quickstart.yml up --build
 #
@@ -79,6 +80,25 @@ services:
       - ../config_treasury_routes.json:/app/config_treasury_routes.json:ro
       - ../config_treasury.json:/app/config_treasury.json:ro
     stop_grace_period: 30s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  # Funding spreads across venues: http://127.0.0.1:8765. It reads the market
+  # data and nothing else, and has no token, so keep the port on 127.0.0.1.
+  dashboard:
+    <<: *app
+    command: ["python", "-m", "api.dashboard"]
+    environment:
+      TZ: UTC
+      PYTHONUNBUFFERED: "1"
+      FUNDING_API_HOST: 0.0.0.0  # inside the container
+      FUNDING_API_ENGINE_CONFIG_PATH: /app/config.dry_run.json
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8765}:8765"
+    volumes:
+      - market-data:/app/data_ccxt:ro
+      - ../examples/config.dry_run.example.json:/app/config.dry_run.json:ro
     depends_on:
       setup:
         condition: service_completed_successfully

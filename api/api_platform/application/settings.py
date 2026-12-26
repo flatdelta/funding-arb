@@ -52,6 +52,11 @@ class ApiSettings(BaseSettings):
     watchlist_path: Path = Path("data_ccxt/market/active_watchlist.json")
     heartbeat_path: Path = Path("data_ccxt/daemon_heartbeat.json")
 
+    # Config of the engine that trades on this data. The spreads view quotes
+    # its taker fees and its history rule; without it the view falls back to
+    # the venues' entry-tier fees and says nothing about the rule.
+    engine_config_path: Path | None = None
+
     # Bot-modes JSON config
     # Each running bot writes its own SQLite + has its own config + gate-state.
     # Empty / missing file -> zero bots; the API still serves global routes

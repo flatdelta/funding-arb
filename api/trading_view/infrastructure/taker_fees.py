@@ -6,12 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from threading import Lock
 
-import orjson
-
-
-# The config blocks that carry a taker rate, lowest precedence first. A venue
-# listed in both wins from the later one, matching ConfigFeeProvider.
-_FEE_BLOCKS = ("dex_taker_fees", "cex_taker_fees")
+from api.api_platform.infrastructure.engine_config import read_engine_config, taker_fees
 
 
 class TakerFeeRegistry:
@@ -40,33 +35,8 @@ class TakerFeeRegistry:
             if self._cache_mtime.get(mode) == mtime and mode in self._cache:  # pragma: no cover - cache hit
                 return self._cache[mode]
 
-        rates = _parse_taker_fees(path)
+        rates = taker_fees(read_engine_config(path))
         with self._lock:
             self._cache[mode] = rates
             self._cache_mtime[mode] = mtime
         return rates
-
-
-def _parse_taker_fees(path: Path) -> dict[str, float]:
-    try:
-        payload = orjson.loads(path.read_bytes())
-    except OSError, ValueError:  # pragma: no cover - corrupt config guard
-        return {}
-    if not isinstance(payload, Mapping):  # pragma: no cover - non-object JSON guard
-        return {}
-    rates: dict[str, float] = {}
-    for block in _FEE_BLOCKS:
-        raw = payload.get(block)
-        if not isinstance(raw, Mapping):
-            continue
-        for venue, rate in raw.items():
-            # A negative rate is a rebate the friction report has no way to
-            # verify, and a non-number is a typo; both are dropped rather than
-            # allowed to reduce a cost estimate. Zero is kept: lighter really
-            # does charge nothing, and that is a measured fact.
-            if isinstance(rate, bool) or not isinstance(rate, (int, float)):
-                continue
-            if rate < 0:
-                continue
-            rates[str(venue).strip().lower()] = float(rate)
-    return rates

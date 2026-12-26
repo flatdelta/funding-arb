@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import text
 
 from api.api_platform.infrastructure.engine_registry import BotEngineRegistry
+from api.api_platform.infrastructure.price_snapshot import PricePoint
 from api.trading_view.domain.views import OpenPositionView
 from api.trading_view.infrastructure.dex_venues import DexVenuesRegistry, resolve_dex_side
 from api.trading_view.infrastructure.latest_funding_reader import (
@@ -24,7 +25,6 @@ from api.trading_view.infrastructure.latest_liquidity_reader import (
 )
 from api.trading_view.infrastructure.latest_prices_reader import (
     LatestPricesReader,
-    PricePoint,
     compute_unrealized_basis,
     lookup_price,
     lookup_price_updated_at,
