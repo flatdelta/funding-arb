@@ -823,7 +823,17 @@ class TickOrchestrator:
                     count=lot_unreachable,
                 )
 
-            if funding_venues and funding_ref_symbol is not None:  # pragma: no cover - live-only treasury top-up
+            # A top-up is for an entry, and an entry needs a slot. Counted
+            # after this tick's opens: the last free slot may just have gone.
+            holding = len(open_positions) + len(report.opened)
+            if funding_venues and holding >= self._settings.max_positions:
+                structlog.get_logger().info(
+                    "funding_skip_no_free_slot",
+                    venues=sorted(funding_venues),
+                    holding=holding,
+                    max_positions=self._settings.max_positions,
+                )
+            elif funding_venues and funding_ref_symbol is not None:
                 await self._open.request_funding_for_venues(
                     venue_free={exch: free_by_venue_name.get(name) for name, exch in funding_venues.items()},
                     symbol=funding_ref_symbol,
